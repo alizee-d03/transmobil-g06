@@ -1,0 +1,37 @@
+# Secrets
+.env
+
+# Données (non versionnées, voir README)
+/data/
+*.parquet
+!tests/fixtures/*.parquet
+test_cache.csv
+
+# Modèles et sorties lourdes
+models/
+artifacts/
+*.pkl
+*.joblib
+*.db
+*.sqlite
+logs/
+*.jsonl
+!tests/agent_scenarios.jsonl
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# Système
+.DS_Store
+Thumbs.db
+desktop.ini

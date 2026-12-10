@@ -1,0 +1,20 @@
+# Configuration des données et du découpage temporel imposé (jamais aléatoire)
+data:
+  raw_dir: data/raw
+  trips: transmobil_trips_2025_01_09.parquet
+  stops: stops.csv
+  lines: lines.csv
+  calendar: calendar_2025_01_09.csv
+
+target: duration_min
+forbidden_features: [arrival_ts]   # fuite de la cible
+
+split:            # mois de departure_ts (2025)
+  train: [1, 2, 3, 4, 5, 6, 7]
+  calibration: [8]
+  validation: [9]
+  test: [10, 11, 12]   # test caché, publié le 18 décembre
+
+alpha: 0.10
+quantiles: [0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95]
+seed: 42
