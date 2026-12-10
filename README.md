@@ -10,7 +10,7 @@ Rendu : **lundi 21 décembre 2026 à 23h59**, tag `v1.0`.
 
 | Rôle | Membre | Périmètre |
 | --- | --- | --- |
-| **A — Modélisation et service** | Noumbé Khar SAMB | Données, features, 3 modèles quantiles, croisement, API FastAPI, base SQL, Docker, rejeu, graphiques de couverture du tableau de bord |
+| **A — Modélisation et service** | Noumbé Khary SAMB THIAM | Données, features, 3 modèles quantiles, croisement, API FastAPI, base SQL, Docker, rejeu, graphiques de couverture du tableau de bord |
 | **B — Calibration et agent** | Alizée DECONNICK | Métriques, split conformal, CQR, Mondrian, ACI, expérience de validité, agent LLM (7 outils, fournisseurs, 40 scénarios), onglet chat du tableau de bord |
 
 Revue croisée : A relit et teste le code conforme de B ; B relit et teste les modèles quantiles de A.
