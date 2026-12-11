@@ -39,6 +39,7 @@ target-version = "py311"
 select = ["E", "F", "W", "I", "B", "UP"]
 
 [tool.mypy]
+files = ["src", "tests"]
 python_version = "3.11"
 strict = true
 ignore_missing_imports = true
