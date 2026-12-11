@@ -95,11 +95,13 @@ def main(seed: int = DEFAULT_SEED) -> None:
     trips = load_trips()
     base = trips[trips["departure_ts"].dt.month == 9]  # mois de validation
     STRESS_DIR.mkdir(parents=True, exist_ok=True)
-    print(f"base (septembre) : {len(base):,} trajets, durée moyenne {base['duration_min'].mean():.1f} min")
+    base_mean = base["duration_min"].mean()
+    print(f"base (septembre) : {len(base):,} trajets, durée moyenne {base_mean:.1f} min")
     for name, generate in GENERATORS.items():
         scenario = validate_trips(generate(base, seed))
         scenario.to_parquet(STRESS_DIR / f"{name}.parquet", index=False)
-        print(f"{name:16s}: {len(scenario):,} trajets, durée moyenne {scenario['duration_min'].mean():.1f} min")
+        mean = scenario["duration_min"].mean()
+        print(f"{name:16s}: {len(scenario):,} trajets, durée moyenne {mean:.1f} min")
 
 
 if __name__ == "__main__":

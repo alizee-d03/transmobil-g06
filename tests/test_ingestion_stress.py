@@ -3,6 +3,7 @@
 import numpy as np
 import pandas as pd
 import pytest
+from pandera.errors import SchemaErrors
 
 from transmobil.data.ingestion import LINE_MODE, validate_trips
 from transmobil.data.stress import greve_minibus, pannes_massives, pluie_extreme
@@ -57,21 +58,21 @@ def test_sans_cible_accepte():
 def test_valeur_interdite_rejetee(colonne, valeur):
     df = make_trips()
     df.loc[0, colonne] = valeur
-    with pytest.raises(Exception):
+    with pytest.raises(SchemaErrors):
         validate_trips(df)
 
 
 def test_mode_incoherent_rejete():
     df = make_trips()
     df.loc[0, ["line_id", "mode"]] = ["L01", "bus"]  # L01 est un BRT, pas un bus
-    with pytest.raises(Exception):
+    with pytest.raises(SchemaErrors):
         validate_trips(df)
 
 
 def test_trip_id_en_double_rejete():
     df = make_trips()
     df.loc[1, "trip_id"] = df.loc[0, "trip_id"]
-    with pytest.raises(Exception):
+    with pytest.raises(SchemaErrors):
         validate_trips(df)
 
 
