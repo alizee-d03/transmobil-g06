@@ -18,7 +18,7 @@ import pandas as pd
 try:  # pandera >= 0.24
     import pandera.pandas as pa
 except ImportError:  # versions plus anciennes
-    import pandera as pa
+    import pandera as pa  # type: ignore[no-redef]
 
 RAW_DIR = Path("data/raw")
 TRIPS_FILE = "transmobil_trips_2025_01_09.parquet"
