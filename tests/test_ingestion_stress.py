@@ -1,5 +1,7 @@
 """Tests T05 : validation du schéma et scénarios de stress reproductibles."""
 
+from collections.abc import Callable
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -37,11 +39,11 @@ def make_trips(n: int = 200, seed: int = 0) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------- validation
-def test_donnees_valides_acceptees():
+def test_donnees_valides_acceptees() -> None:
     validate_trips(make_trips())
 
 
-def test_sans_cible_accepte():
+def test_sans_cible_accepte() -> None:
     """Le jeu de test caché n'a ni duration_min ni arrival_ts."""
     validate_trips(make_trips().drop(columns=["duration_min", "arrival_ts"]))
 
@@ -49,27 +51,27 @@ def test_sans_cible_accepte():
 @pytest.mark.parametrize(
     "colonne, valeur",
     [
-        ("traffic_index", 1.5),        # hors [0, 1]
-        ("weather", "neige"),          # météo inconnue
-        ("duration_min", -3.0),        # durée négative
-        ("line_id", "L99"),            # ligne inexistante
+        ("traffic_index", 1.5),  # hors [0, 1]
+        ("weather", "neige"),  # météo inconnue
+        ("duration_min", -3.0),  # durée négative
+        ("line_id", "L99"),  # ligne inexistante
     ],
 )
-def test_valeur_interdite_rejetee(colonne, valeur):
+def test_valeur_interdite_rejetee(colonne: str, valeur: object) -> None:
     df = make_trips()
     df.loc[0, colonne] = valeur
     with pytest.raises(SchemaErrors):
         validate_trips(df)
 
 
-def test_mode_incoherent_rejete():
+def test_mode_incoherent_rejete() -> None:
     df = make_trips()
     df.loc[0, ["line_id", "mode"]] = ["L01", "bus"]  # L01 est un BRT, pas un bus
     with pytest.raises(SchemaErrors):
         validate_trips(df)
 
 
-def test_trip_id_en_double_rejete():
+def test_trip_id_en_double_rejete() -> None:
     df = make_trips()
     df.loc[1, "trip_id"] = df.loc[0, "trip_id"]
     with pytest.raises(SchemaErrors):
@@ -78,30 +80,30 @@ def test_trip_id_en_double_rejete():
 
 # ---------------------------------------------------------------- stress
 @pytest.mark.parametrize("generate", [pluie_extreme, greve_minibus, pannes_massives])
-def test_scenario_reproductible_et_valide(generate):
+def test_scenario_reproductible_et_valide(generate: Callable[..., pd.DataFrame]) -> None:
     base = make_trips()
     a, b = generate(base, seed=1), generate(base, seed=1)
-    pd.testing.assert_frame_equal(a, b)           # même graine => mêmes données
-    validate_trips(a)                              # toujours conforme au schéma
+    pd.testing.assert_frame_equal(a, b)  # même graine => mêmes données
+    validate_trips(a)  # toujours conforme au schéma
     pd.testing.assert_frame_equal(base, make_trips())  # la base n'est pas modifiée
 
 
-def test_pluie_extreme():
+def test_pluie_extreme() -> None:
     out = pluie_extreme(make_trips())
     assert (out["weather"] == "forte_pluie").all()
     assert out["traffic_index"].isna().mean() > 0.25
     assert out["duration_min"].mean() > make_trips()["duration_min"].mean()
 
 
-def test_greve_minibus():
+def test_greve_minibus() -> None:
     out = greve_minibus(make_trips())
     assert "minibus" not in set(out["mode"])
     assert len(out) < len(make_trips())
 
 
-def test_pannes_massives():
+def test_pannes_massives() -> None:
     base = make_trips()
     out = pannes_massives(base)
     ratio = out["duration_min"] / base["duration_min"]
-    assert (ratio >= 0.99).all()                   # aucune durée ne baisse
-    assert (ratio > 1.9).mean() > 0.03             # une partie des trajets explose
+    assert (ratio >= 0.99).all()  # aucune durée ne baisse
+    assert (ratio > 1.9).mean() > 0.03  # une partie des trajets explose
