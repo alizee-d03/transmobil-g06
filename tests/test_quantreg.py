@@ -21,24 +21,34 @@ def make_trips(n: int = 800, seed: int = 0) -> pd.DataFrame:
     speed = np.where(mode == "brt", 3.0, 6.0) * np.where(peak, 1.3, 1.0)
     speed = speed * np.where(weather == "sec", 1.0, 1.3)
     duration = dist * speed * rng.lognormal(0, np.where(peak, 0.35, 0.2))
-    return pd.DataFrame({
-        "trip_id": [f"T{i:06d}" for i in range(n)],
-        "line_id": lines, "mode": mode, "origin_stop": "S001", "dest_stop": "S047",
-        "n_stops": (dist * 1.2).astype(int) + 1, "distance_km": dist, "departure_ts": dep,
-        "weather": weather, "event": "aucun",
-        "traffic_index": np.where(rng.random(n) < 0.1, np.nan, rng.random(n)),
-        "driver_experience_y": 5.0, "vehicle_age_y": 5.0, "duration_min": duration,
-    })
+    return pd.DataFrame(
+        {
+            "trip_id": [f"T{i:06d}" for i in range(n)],
+            "line_id": lines,
+            "mode": mode,
+            "origin_stop": "S001",
+            "dest_stop": "S047",
+            "n_stops": (dist * 1.2).astype(int) + 1,
+            "distance_km": dist,
+            "departure_ts": dep,
+            "weather": weather,
+            "event": "aucun",
+            "traffic_index": np.where(rng.random(n) < 0.1, np.nan, rng.random(n)),
+            "driver_experience_y": 5.0,
+            "vehicle_age_y": 5.0,
+            "duration_min": duration,
+        }
+    )
 
 
-def test_pinball_valeurs_connues():
+def test_pinball_valeurs_connues() -> None:
     # y = 10, prédiction 8 (sous-estimation de 2) : coût 2 * tau
     assert pinball_loss(np.array([10.0]), np.array([8.0]), 0.9) == pytest.approx(1.8)
     # prédiction 12 (surestimation de 2) : coût 2 * (1 - tau)
     assert pinball_loss(np.array([10.0]), np.array([12.0]), 0.9) == pytest.approx(0.2)
 
 
-def test_crossing_rate():
+def test_crossing_rate() -> None:
     ok = pd.DataFrame([[1, 2, 3, 4, 5, 6, 7]], columns=QUANTILE_COLUMNS)
     croise = pd.DataFrame([[1, 2, 3, 5, 4, 6, 7]], columns=QUANTILE_COLUMNS)
     assert crossing_rate(ok) == 0.0
@@ -46,35 +56,35 @@ def test_crossing_rate():
 
 
 @pytest.fixture(scope="module")
-def fitted():
+def fitted() -> tuple[QuantRegModel, pd.DataFrame]:
     data = build_features(make_trips())
     train, test = data.iloc[:600], data.iloc[600:]
     return QuantRegModel().fit(train), test
 
 
-def test_sept_quantiles_positifs(fitted):
+def test_sept_quantiles_positifs(fitted: tuple[QuantRegModel, pd.DataFrame]) -> None:
     model, test = fitted
     preds = model.predict(test)
     assert list(preds.columns) == QUANTILE_COLUMNS
     assert len(preds) == len(test)
-    assert (preds.to_numpy() > 0).all()          # une durée est toujours positive
+    assert (preds.to_numpy() > 0).all()  # une durée est toujours positive
 
 
-def test_quantiles_ordonnes_en_moyenne(fitted):
+def test_quantiles_ordonnes_en_moyenne(fitted: tuple[QuantRegModel, pd.DataFrame]) -> None:
     model, test = fitted
     means = model.predict(test).mean()
-    assert means.is_monotonic_increasing          # q05 < q10 < ... < q95 en moyenne
+    assert means.is_monotonic_increasing  # q05 < q10 < ... < q95 en moyenne
 
 
-def test_couverture_raisonnable(fitted):
+def test_couverture_raisonnable(fitted: tuple[QuantRegModel, pd.DataFrame]) -> None:
     model, test = fitted
     preds = model.predict(test)
     y = test["duration_min"].to_numpy()
     inside = (y >= preds["q05"]) & (y <= preds["q95"])
-    assert 0.75 < inside.mean() <= 1.0            # ~90 % visé, tolérance (petit échantillon)
+    assert 0.75 < inside.mean() <= 1.0  # ~90 % visé, tolérance (petit échantillon)
 
 
-def test_marche_sans_cible(fitted):
+def test_marche_sans_cible(fitted: tuple[QuantRegModel, pd.DataFrame]) -> None:
     """Le jeu de test caché n'a pas de duration_min."""
     model, test = fitted
     preds = model.predict(test.drop(columns=["duration_min"]))

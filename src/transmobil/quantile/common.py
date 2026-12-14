@@ -26,8 +26,14 @@ def pinball_table(y: np.ndarray, preds: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for tau, col in zip(QUANTILES, QUANTILE_COLUMNS, strict=True):
         q_hat = preds[col].to_numpy()
-        rows.append({"quantile": col, "tau": tau, "pinball": pinball_loss(y, q_hat, tau),
-                     "part_sous_q": float(np.mean(y <= q_hat))})
+        rows.append(
+            {
+                "quantile": col,
+                "tau": tau,
+                "pinball": pinball_loss(y, q_hat, tau),
+                "part_sous_q": float(np.mean(y <= q_hat)),
+            }
+        )
     return pd.DataFrame(rows)
 
 

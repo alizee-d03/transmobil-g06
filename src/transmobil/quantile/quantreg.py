@@ -70,7 +70,7 @@ class DesignMatrix:
 
     def transform(self, df: pd.DataFrame) -> np.ndarray:
         cols = [
-            np.ones(len(df)),                                   # constante
+            np.ones(len(df)),  # constante
             np.log(df["distance_km"].to_numpy(dtype=float)),
             df["n_stops"].to_numpy(dtype=float),
             df["is_weekend"].to_numpy(dtype=float),
