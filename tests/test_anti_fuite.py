@@ -36,17 +36,17 @@ def make_trips(n: int = 300) -> pd.DataFrame:
     )
 
 
-def test_arrival_ts_absente_des_features():
+def test_arrival_ts_absente_des_features() -> None:
     out = build_features(make_trips())
     assert "arrival_ts" not in out.columns
     assert "arrival_ts" not in FEATURE_COLUMNS
 
 
-def test_cible_absente_des_features():
+def test_cible_absente_des_features() -> None:
     assert TARGET not in FEATURE_COLUMNS
 
 
-def test_features_independantes_de_arrival_ts():
+def test_features_independantes_de_arrival_ts() -> None:
     """Si on modifie arrival_ts, les features ne doivent pas bouger d'un iota."""
     trips = make_trips()
     trafique = trips.copy()
@@ -57,13 +57,13 @@ def test_features_independantes_de_arrival_ts():
     )
 
 
-def test_marche_sans_cible_ni_arrival_ts():
+def test_marche_sans_cible_ni_arrival_ts() -> None:
     """Le jeu de test caché n'a ni la cible ni arrival_ts."""
     out = build_features(make_trips().drop(columns=[TARGET, "arrival_ts"]))
     assert set(FEATURE_COLUMNS) <= set(out.columns)
 
 
-def test_decoupage_temporel():
+def test_decoupage_temporel() -> None:
     parts = temporal_split(build_features(make_trips()))
     months = {k: set(v["departure_ts"].dt.month) for k, v in parts.items()}
     assert months["train"] <= set(range(1, 8))

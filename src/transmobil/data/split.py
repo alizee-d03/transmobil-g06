@@ -20,9 +20,9 @@ from transmobil.data.ingestion import load_trips, validate_trips
 PROCESSED_DIR = Path("data/processed")
 
 SPLITS = {
-    "train": range(1, 8),   # janvier -> juillet
-    "calib": [8],           # août
-    "valid": [9],           # septembre
+    "train": range(1, 8),  # janvier -> juillet
+    "calib": [8],  # août
+    "valid": [9],  # septembre
 }
 
 

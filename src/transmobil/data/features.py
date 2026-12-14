@@ -31,8 +31,8 @@ CATEGORICAL_FEATURES = [
 NUMERIC_FEATURES = [
     "n_stops",
     "distance_km",
-    "traffic_index",          # laissé avec ses NaN (LightGBM les gère)
-    "traffic_missing",        # 1 si le capteur est en panne (lié à la pluie)
+    "traffic_index",  # laissé avec ses NaN (LightGBM les gère)
+    "traffic_missing",  # 1 si le capteur est en panne (lié à la pluie)
     "driver_experience_y",
     "vehicle_age_y",
     "hour",
@@ -60,7 +60,7 @@ def build_features(trips: pd.DataFrame) -> pd.DataFrame:
 
     df["hour"] = hour
     df["minute_of_day"] = hour * 60 + ts.dt.minute
-    df["day_of_week"] = ts.dt.dayofweek          # 0 = lundi, 6 = dimanche
+    df["day_of_week"] = ts.dt.dayofweek  # 0 = lundi, 6 = dimanche
     df["is_weekend"] = (df["day_of_week"] >= 5).astype(int)
     df["is_morning_peak"] = hour.between(MORNING_PEAK[0], MORNING_PEAK[1] - 1).astype(int)
     df["is_evening_peak"] = hour.between(EVENING_PEAK[0], EVENING_PEAK[1] - 1).astype(int)
