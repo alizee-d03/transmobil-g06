@@ -17,7 +17,9 @@ jobs:
       - run: pip install -e ".[dev]"
       - name: ruff
         run: ruff check .
-      - name: mypy (conformal/ et agent/)
-        run: mypy src/transmobil/conformal src/transmobil/agent
+      - name: ruff format
+        run: ruff format --check .
+      - name: mypy (conformal/, agent/, data/ et tests/)
+        run: mypy src/transmobil/conformal src/transmobil/agent src/transmobil/data tests
       - name: pytest (couverture >= 70 %)
         run: pytest

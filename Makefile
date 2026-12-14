@@ -25,7 +25,8 @@ replay:
 
 lint:
 	ruff check .
-	mypy src/transmobil/conformal src/transmobil/agent
+	ruff format --check .
+	mypy src/transmobil/conformal src/transmobil/agent src/transmobil/data tests
 
 test:
 	pytest
