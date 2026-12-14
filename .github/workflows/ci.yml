@@ -19,7 +19,7 @@ jobs:
         run: ruff check .
       - name: ruff format
         run: ruff format --check .
-      - name: mypy (conformal/, agent/ et data/)
-        run: mypy src/transmobil/conformal src/transmobil/agent src/transmobil/data
+      - name: mypy (conformal/, agent/, data/ et tests/)
+        run: mypy src/transmobil/conformal src/transmobil/agent src/transmobil/data tests
       - name: pytest (couverture >= 70 %)
         run: pytest
