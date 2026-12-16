@@ -1,0 +1,406 @@
+{
+  "best_value_pinball_juillet": 2.2976,
+  "best_params": {
+    "n_estimators": 800,
+    "learning_rate": 0.027344257311627106,
+    "num_leaves": 13,
+    "min_child_samples": 461,
+    "subsample": 0.8025669435845594,
+    "colsample_bytree": 0.7367616765027898,
+    "reg_lambda": 0.039476691340408224
+  },
+  "n_trials": 30,
+  "validation": "entraînement mois 1-6, évaluation juillet, quantiles 0.05/0.50/0.95",
+  "trials": [
+    {
+      "number": 0,
+      "pinball": 2.3591,
+      "params": {
+        "n_estimators": 500,
+        "learning_rate": 0.17254716573280354,
+        "num_leaves": 48,
+        "min_child_samples": 453,
+        "subsample": 0.5780093202212182,
+        "colsample_bytree": 0.5779972601681014,
+        "reg_lambda": 0.0017073967431528124
+      }
+    },
+    {
+      "number": 1,
+      "pinball": 2.4063,
+      "params": {
+        "n_estimators": 900,
+        "learning_rate": 0.06054365855469246,
+        "num_leaves": 47,
+        "min_child_samples": 53,
+        "subsample": 0.9849549260809971,
+        "colsample_bytree": 0.9162213204002109,
+        "reg_lambda": 0.0070689749506246055
+      }
+    },
+    {
+      "number": 2,
+      "pinball": 2.3692,
+      "params": {
+        "n_estimators": 300,
+        "learning_rate": 0.017322667470546258,
+        "num_leaves": 24,
+        "min_child_samples": 345,
+        "subsample": 0.7159725093210578,
+        "colsample_bytree": 0.645614570099021,
+        "reg_lambda": 0.2801635158716261
+      }
+    },
+    {
+      "number": 3,
+      "pinball": 2.3247,
+      "params": {
+        "n_estimators": 300,
+        "learning_rate": 0.023993242906812727,
+        "num_leaves": 27,
+        "min_child_samples": 267,
+        "subsample": 0.8925879806965068,
+        "colsample_bytree": 0.5998368910791798,
+        "reg_lambda": 0.11400863701127326
+      }
+    },
+    {
+      "number": 4,
+      "pinball": 2.3247,
+      "params": {
+        "n_estimators": 700,
+        "learning_rate": 0.011492999300221412,
+        "num_leaves": 41,
+        "min_child_samples": 93,
+        "subsample": 0.5325257964926398,
+        "colsample_bytree": 0.9744427686266666,
+        "reg_lambda": 7.2866537374910445
+      }
+    },
+    {
+      "number": 5,
+      "pinball": 2.3022,
+      "params": {
+        "n_estimators": 900,
+        "learning_rate": 0.0249064396938244,
+        "num_leaves": 12,
+        "min_child_samples": 622,
+        "subsample": 0.7200762468698007,
+        "colsample_bytree": 0.5610191174223894,
+        "reg_lambda": 0.09565499215943825
+      }
+    },
+    {
+      "number": 6,
+      "pinball": 2.3262,
+      "params": {
+        "n_estimators": 200,
+        "learning_rate": 0.15242391728466367,
+        "num_leaves": 21,
+        "min_child_samples": 574,
+        "subsample": 0.6558555380447055,
+        "colsample_bytree": 0.7600340105889054,
+        "reg_lambda": 0.1537592023548176
+      }
+    },
+    {
+      "number": 7,
+      "pinball": 2.4299,
+      "params": {
+        "n_estimators": 300,
+        "learning_rate": 0.18258230439200238,
+        "num_leaves": 51,
+        "min_child_samples": 1599,
+        "subsample": 0.9474136752138245,
+        "colsample_bytree": 0.7989499894055425,
+        "reg_lambda": 4.869640941520899
+      }
+    },
+    {
+      "number": 8,
+      "pinball": 2.551,
+      "params": {
+        "n_estimators": 200,
+        "learning_rate": 0.017987863473362915,
+        "num_leaves": 9,
+        "min_child_samples": 165,
+        "subsample": 0.6943386448447411,
+        "colsample_bytree": 0.6356745158869479,
+        "reg_lambda": 2.0651425578959257
+      }
+    },
+    {
+      "number": 9,
+      "pinball": 2.3284,
+      "params": {
+        "n_estimators": 500,
+        "learning_rate": 0.023200867504756827,
+        "num_leaves": 37,
+        "min_child_samples": 83,
+        "subsample": 0.9010984903770198,
+        "colsample_bytree": 0.5372753218398854,
+        "reg_lambda": 8.862326508576253
+      }
+    },
+    {
+      "number": 10,
+      "pinball": 2.333,
+      "params": {
+        "n_estimators": 1000,
+        "learning_rate": 0.013258114187049173,
+        "num_leaves": 7,
+        "min_child_samples": 1174,
+        "subsample": 0.842154940467273,
+        "colsample_bytree": 0.5347932177377854,
+        "reg_lambda": 0.004065173507866576
+      }
+    },
+    {
+      "number": 11,
+      "pinball": 2.3184,
+      "params": {
+        "n_estimators": 800,
+        "learning_rate": 0.013891996995127293,
+        "num_leaves": 45,
+        "min_child_samples": 209,
+        "subsample": 0.526811325973771,
+        "colsample_bytree": 0.9888247510140916,
+        "reg_lambda": 1.2692999847990192
+      }
+    },
+    {
+      "number": 12,
+      "pinball": 2.3042,
+      "params": {
+        "n_estimators": 700,
+        "learning_rate": 0.01618803231705937,
+        "num_leaves": 11,
+        "min_child_samples": 136,
+        "subsample": 0.5362922910370919,
+        "colsample_bytree": 0.863436905539084,
+        "reg_lambda": 0.490214018145395
+      }
+    },
+    {
+      "number": 13,
+      "pinball": 2.2979,
+      "params": {
+        "n_estimators": 900,
+        "learning_rate": 0.021108372944410494,
+        "num_leaves": 8,
+        "min_child_samples": 114,
+        "subsample": 0.6788700643204312,
+        "colsample_bytree": 0.7839835562757014,
+        "reg_lambda": 0.06237258649995529
+      }
+    },
+    {
+      "number": 14,
+      "pinball": 2.2979,
+      "params": {
+        "n_estimators": 700,
+        "learning_rate": 0.03059962262488642,
+        "num_leaves": 12,
+        "min_child_samples": 171,
+        "subsample": 0.7648557814850179,
+        "colsample_bytree": 0.7735472380627196,
+        "reg_lambda": 0.018037274977409166
+      }
+    },
+    {
+      "number": 15,
+      "pinball": 2.3073,
+      "params": {
+        "n_estimators": 800,
+        "learning_rate": 0.015655593007703854,
+        "num_leaves": 15,
+        "min_child_samples": 60,
+        "subsample": 0.7596016025390526,
+        "colsample_bytree": 0.8366007832250402,
+        "reg_lambda": 0.037538826154824546
+      }
+    },
+    {
+      "number": 16,
+      "pinball": 2.3085,
+      "params": {
+        "n_estimators": 700,
+        "learning_rate": 0.014148193426621646,
+        "num_leaves": 13,
+        "min_child_samples": 352,
+        "subsample": 0.6082673844620095,
+        "colsample_bytree": 0.7171358227580211,
+        "reg_lambda": 0.02712000792491347
+      }
+    },
+    {
+      "number": 17,
+      "pinball": 2.3048,
+      "params": {
+        "n_estimators": 900,
+        "learning_rate": 0.052493242899490394,
+        "num_leaves": 9,
+        "min_child_samples": 199,
+        "subsample": 0.7014063156549247,
+        "colsample_bytree": 0.725286915791032,
+        "reg_lambda": 0.03808665325101312
+      }
+    },
+    {
+      "number": 18,
+      "pinball": 2.2996,
+      "params": {
+        "n_estimators": 600,
+        "learning_rate": 0.03352051235728178,
+        "num_leaves": 16,
+        "min_child_samples": 170,
+        "subsample": 0.5861542062711004,
+        "colsample_bytree": 0.737307142779453,
+        "reg_lambda": 0.01707519317034568
+      }
+    },
+    {
+      "number": 19,
+      "pinball": 2.3149,
+      "params": {
+        "n_estimators": 800,
+        "learning_rate": 0.03972953482130505,
+        "num_leaves": 25,
+        "min_child_samples": 352,
+        "subsample": 0.7226083201789638,
+        "colsample_bytree": 0.7667982252469833,
+        "reg_lambda": 0.10994948892682456
+      }
+    },
+    {
+      "number": 20,
+      "pinball": 2.3059,
+      "params": {
+        "n_estimators": 600,
+        "learning_rate": 0.0210109915873542,
+        "num_leaves": 20,
+        "min_child_samples": 113,
+        "subsample": 0.7861018226805954,
+        "colsample_bytree": 0.7997529515535152,
+        "reg_lambda": 0.004955507772086955
+      }
+    },
+    {
+      "number": 21,
+      "pinball": 2.3019,
+      "params": {
+        "n_estimators": 700,
+        "learning_rate": 0.03875815010331766,
+        "num_leaves": 9,
+        "min_child_samples": 80,
+        "subsample": 0.590101236088128,
+        "colsample_bytree": 0.8638701142480631,
+        "reg_lambda": 0.041030307818807205
+      }
+    },
+    {
+      "number": 22,
+      "pinball": 2.3078,
+      "params": {
+        "n_estimators": 900,
+        "learning_rate": 0.04761685443923014,
+        "num_leaves": 12,
+        "min_child_samples": 242,
+        "subsample": 0.5804813161065974,
+        "colsample_bytree": 0.8081302205404863,
+        "reg_lambda": 0.08297781642611843
+      }
+    },
+    {
+      "number": 23,
+      "pinball": 2.2976,
+      "params": {
+        "n_estimators": 800,
+        "learning_rate": 0.027344257311627106,
+        "num_leaves": 13,
+        "min_child_samples": 461,
+        "subsample": 0.8025669435845594,
+        "colsample_bytree": 0.7367616765027898,
+        "reg_lambda": 0.039476691340408224
+      }
+    },
+    {
+      "number": 24,
+      "pinball": 2.2996,
+      "params": {
+        "n_estimators": 700,
+        "learning_rate": 0.029339253370992174,
+        "num_leaves": 10,
+        "min_child_samples": 115,
+        "subsample": 0.8412618179078437,
+        "colsample_bytree": 0.7089302499903898,
+        "reg_lambda": 0.01902239556927524
+      }
+    },
+    {
+      "number": 25,
+      "pinball": 2.3105,
+      "params": {
+        "n_estimators": 1000,
+        "learning_rate": 0.028750027192244332,
+        "num_leaves": 17,
+        "min_child_samples": 181,
+        "subsample": 0.6793114819739435,
+        "colsample_bytree": 0.7082398539980441,
+        "reg_lambda": 0.12330925954054404
+      }
+    },
+    {
+      "number": 26,
+      "pinball": 2.3039,
+      "params": {
+        "n_estimators": 1000,
+        "learning_rate": 0.03701437955093331,
+        "num_leaves": 10,
+        "min_child_samples": 117,
+        "subsample": 0.6912772568797421,
+        "colsample_bytree": 0.8401845410768138,
+        "reg_lambda": 0.018031917112631534
+      }
+    },
+    {
+      "number": 27,
+      "pinball": 2.3081,
+      "params": {
+        "n_estimators": 800,
+        "learning_rate": 0.014898890216456767,
+        "num_leaves": 22,
+        "min_child_samples": 106,
+        "subsample": 0.6524895277774588,
+        "colsample_bytree": 0.7735137431746895,
+        "reg_lambda": 0.0950070481949975
+      }
+    },
+    {
+      "number": 28,
+      "pinball": 2.315,
+      "params": {
+        "n_estimators": 800,
+        "learning_rate": 0.011689485302323685,
+        "num_leaves": 23,
+        "min_child_samples": 93,
+        "subsample": 0.7148872024201559,
+        "colsample_bytree": 0.8053616899373218,
+        "reg_lambda": 0.01258603554764769
+      }
+    },
+    {
+      "number": 29,
+      "pinball": 2.2998,
+      "params": {
+        "n_estimators": 900,
+        "learning_rate": 0.021170036303171966,
+        "num_leaves": 10,
+        "min_child_samples": 206,
+        "subsample": 0.8307334213453672,
+        "colsample_bytree": 0.7430793532611398,
+        "reg_lambda": 0.01922073330810329
+      }
+    }
+  ]
+}
