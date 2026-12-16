@@ -1,0 +1,207 @@
+[
+  {
+    "name": "resolve_stop",
+    "description": "Trouve le ou les arrêts correspondant à un nom donné en texte libre.",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "description": "Nom d'arrêt tel que dit par l'usager, ex. « Parcelles », « gare Petersen ».",
+          "maxLength": 100,
+          "minLength": 2,
+          "title": "Query",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "title": "ResolveStopInput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "get_conditions",
+    "description": "Donne la météo, l'événement et l'indice de trafic simulés à une date et heure.",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "when": {
+          "description": "Date et heure du trajet (ISO 8601, ex. 2025-10-03T08:15:00).",
+          "format": "date-time",
+          "title": "When",
+          "type": "string"
+        }
+      },
+      "required": [
+        "when"
+      ],
+      "title": "GetConditionsInput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "predict_trip",
+    "description": "Prédit la durée d'un trajet : médiane et intervalle conforme au niveau demandé.",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "origin_stop": {
+          "description": "Identifiant de l'arrêt de départ (via resolve_stop).",
+          "pattern": "^S\\d{3}$",
+          "title": "Origin Stop",
+          "type": "string"
+        },
+        "dest_stop": {
+          "description": "Identifiant de l'arrêt d'arrivée (via resolve_stop).",
+          "pattern": "^S\\d{3}$",
+          "title": "Dest Stop",
+          "type": "string"
+        },
+        "departure": {
+          "description": "Heure de départ prévue (ISO 8601).",
+          "format": "date-time",
+          "title": "Departure",
+          "type": "string"
+        },
+        "confidence": {
+          "default": 0.9,
+          "description": "Niveau de confiance de l'intervalle (1 - alpha).",
+          "maximum": 0.99,
+          "minimum": 0.5,
+          "title": "Confidence",
+          "type": "number"
+        }
+      },
+      "required": [
+        "origin_stop",
+        "dest_stop",
+        "departure"
+      ],
+      "title": "PredictTripInput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "compare_routes",
+    "description": "Compare 2 à 3 itinéraires entre deux arrêts, classés par borne haute.",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "origin_stop": {
+          "pattern": "^S\\d{3}$",
+          "title": "Origin Stop",
+          "type": "string"
+        },
+        "dest_stop": {
+          "pattern": "^S\\d{3}$",
+          "title": "Dest Stop",
+          "type": "string"
+        },
+        "departure": {
+          "format": "date-time",
+          "title": "Departure",
+          "type": "string"
+        }
+      },
+      "required": [
+        "origin_stop",
+        "dest_stop",
+        "departure"
+      ],
+      "title": "CompareRoutesInput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "latest_departure",
+    "description": "Heure de départ la plus tardive pour arriver à temps avec le risque accepté.",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "origin_stop": {
+          "pattern": "^S\\d{3}$",
+          "title": "Origin Stop",
+          "type": "string"
+        },
+        "dest_stop": {
+          "pattern": "^S\\d{3}$",
+          "title": "Dest Stop",
+          "type": "string"
+        },
+        "arrival_by": {
+          "description": "Heure à laquelle l'usager doit être arrivé (ISO 8601).",
+          "format": "date-time",
+          "title": "Arrival By",
+          "type": "string"
+        },
+        "risk": {
+          "default": 0.05,
+          "description": "Risque de retard accepté : 0.05 utilise le quantile q95, 0.10 q90, 0.25 q75, 0.50 q50.",
+          "enum": [
+            0.05,
+            0.1,
+            0.25,
+            0.5
+          ],
+          "title": "Risk",
+          "type": "number"
+        }
+      },
+      "required": [
+        "origin_stop",
+        "dest_stop",
+        "arrival_by"
+      ],
+      "title": "LatestDepartureInput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "explain_prediction",
+    "description": "Les 5 facteurs qui pèsent le plus sur une prédiction (SHAP sur q50).",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "trip_id": {
+          "description": "trip_id renvoyé par predict_trip.",
+          "pattern": "^[TP]\\d{6,}$",
+          "title": "Trip Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trip_id"
+      ],
+      "title": "ExplainPredictionInput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "report_feedback",
+    "description": "Enregistre la durée réelle d'un trajet prédit et met à jour l'ACI.",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "trip_id": {
+          "pattern": "^[TP]\\d{6,}$",
+          "title": "Trip Id",
+          "type": "string"
+        },
+        "actual_duration_min": {
+          "description": "Durée réellement observée, en minutes.",
+          "exclusiveMinimum": 0,
+          "maximum": 600,
+          "title": "Actual Duration Min",
+          "type": "number"
+        }
+      },
+      "required": [
+        "trip_id",
+        "actual_duration_min"
+      ],
+      "title": "ReportFeedbackInput",
+      "type": "object"
+    }
+  }
+]
