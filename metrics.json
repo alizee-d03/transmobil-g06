@@ -1,24 +1,78 @@
 {
-  "team": ["Noumbé Khar SAMB", "Alizée DECONNICK"],
-  "alpha": 0.10,
+  "team": [
+    "Noumbé Khar SAMB",
+    "Alizée DECONNICK"
+  ],
+  "alpha": 0.1,
   "quantile_models": {
-    "quantreg": {"pinball_mean": 0.0, "crossing_rate_before": 0.0, "crossing_rate_after": 0.0},
-    "lgbm":     {"pinball_mean": 0.0, "crossing_rate_before": 0.0, "crossing_rate_after": 0.0},
-    "third":    {"name": "qrf", "pinball_mean": 0.0}
+    "quantreg": {
+      "pinball_mean": 0.0,
+      "crossing_rate_before": 0.0,
+      "crossing_rate_after": 0.0
+    },
+    "lgbm": {
+      "pinball_mean": 0.0,
+      "crossing_rate_before": 0.0,
+      "crossing_rate_after": 0.0
+    },
+    "third": {
+      "name": "qrf",
+      "pinball_mean": 0.0
+    }
   },
   "intervals": {
-    "naive":    {"coverage": 0.0, "mean_width": 0.0, "winkler": 0.0},
-    "split":    {"coverage": 0.0, "mean_width": 0.0, "winkler": 0.0},
-    "cqr":      {"coverage": 0.0, "mean_width": 0.0, "winkler": 0.0},
-    "mondrian": {"coverage": 0.0, "mean_width": 0.0, "winkler": 0.0, "worst_segment_coverage": 0.0},
-    "aci":      {"coverage": 0.0, "mean_width": 0.0, "gamma": 0.0, "rolling_7d_min_coverage": 0.0}
+    "naive": {
+      "coverage": 0.9357,
+      "mean_width": 67.7575,
+      "winkler": 108.487,
+      "mae_point": 17.0006,
+      "coverage_by_mode": {
+        "brt": 0.9908,
+        "bus": 0.9207,
+        "minibus": 0.9275
+      }
+    },
+    "split": {
+      "coverage": 0.0,
+      "mean_width": 0.0,
+      "winkler": 0.0
+    },
+    "cqr": {
+      "coverage": 0.0,
+      "mean_width": 0.0,
+      "winkler": 0.0
+    },
+    "mondrian": {
+      "coverage": 0.0,
+      "mean_width": 0.0,
+      "winkler": 0.0,
+      "worst_segment_coverage": 0.0
+    },
+    "aci": {
+      "coverage": 0.0,
+      "mean_width": 0.0,
+      "gamma": 0.0,
+      "rolling_7d_min_coverage": 0.0
+    }
   },
   "agent": {
-    "providers": ["api_model", "ollama_model"],
-    "tool_selection_accuracy": {"api_model": 0.0, "ollama_model": 0.0},
-    "argument_accuracy": {"api_model": 0.0, "ollama_model": 0.0},
+    "providers": [
+      "api_model",
+      "ollama_model"
+    ],
+    "tool_selection_accuracy": {
+      "api_model": 0.0,
+      "ollama_model": 0.0
+    },
+    "argument_accuracy": {
+      "api_model": 0.0,
+      "ollama_model": 0.0
+    },
     "hallucinated_numbers": 0,
     "traps_handled": 0
   },
-  "tests": {"passed": 0, "total": 0}
+  "tests": {
+    "passed": 0,
+    "total": 0
+  }
 }
