@@ -1,0 +1,592 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TransMobil SA — API de prédiction",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/predict": {
+      "post": {
+        "summary": "Prédire la durée d'un trajet",
+        "operationId": "predict_predict_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PredictTripInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictTripOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/chat": {
+      "post": {
+        "summary": "Dialoguer avec l'agent",
+        "operationId": "chat_chat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/feedback": {
+      "post": {
+        "summary": "Envoyer une durée réelle (ACI)",
+        "operationId": "feedback_feedback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportFeedbackInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportFeedbackOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "État du service",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/coverage": {
+      "get": {
+        "summary": "Couverture glissante par segment",
+        "operationId": "coverage_coverage_get",
+        "parameters": [
+          {
+            "name": "window_days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 92,
+              "minimum": 1,
+              "default": 7,
+              "title": "Window Days"
+            }
+          },
+          {
+            "name": "segment",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "mode, ligne ou météo ; tous si absent",
+              "title": "Segment"
+            },
+            "description": "mode, ligne ou météo ; tous si absent"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ChatRequest": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Message"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "Absent au premier message ; renvoyé ensuite."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "ChatRequest"
+      },
+      "ChatResponse": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "answer": {
+            "type": "string",
+            "title": "Answer"
+          },
+          "tool_calls": {
+            "items": {
+              "$ref": "#/components/schemas/ToolCallTrace"
+            },
+            "type": "array",
+            "title": "Tool Calls"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "answer",
+          "tool_calls"
+        ],
+        "title": "ChatResponse"
+      },
+      "CoverageResponse": {
+        "properties": {
+          "window_days": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Window Days"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverage",
+            "description": "Couverture glissante ; null sans retour."
+          },
+          "by_segment": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "By Segment"
+          },
+          "n_feedbacks": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "N Feedbacks"
+          },
+          "alert": {
+            "type": "boolean",
+            "title": "Alert",
+            "description": "Vrai si une couverture est sous 85%."
+          }
+        },
+        "type": "object",
+        "required": [
+          "window_days",
+          "coverage",
+          "by_segment",
+          "n_feedbacks",
+          "alert"
+        ],
+        "title": "CoverageResponse"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded"
+            ],
+            "title": "Status"
+          },
+          "model_version": {
+            "type": "string",
+            "title": "Model Version"
+          },
+          "n_predictions": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "N Predictions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "model_version",
+          "n_predictions"
+        ],
+        "title": "HealthResponse"
+      },
+      "Method": {
+        "type": "string",
+        "enum": [
+          "split",
+          "cqr",
+          "mondrian",
+          "aci"
+        ],
+        "title": "Method",
+        "description": "Méthode conforme qui a produit l'intervalle."
+      },
+      "Mode": {
+        "type": "string",
+        "enum": [
+          "bus",
+          "brt",
+          "minibus"
+        ],
+        "title": "Mode"
+      },
+      "PredictTripInput": {
+        "properties": {
+          "origin_stop": {
+            "type": "string",
+            "pattern": "^S\\d{3}$",
+            "title": "Origin Stop",
+            "description": "Identifiant de l'arrêt de départ (via resolve_stop)."
+          },
+          "dest_stop": {
+            "type": "string",
+            "pattern": "^S\\d{3}$",
+            "title": "Dest Stop",
+            "description": "Identifiant de l'arrêt d'arrivée (via resolve_stop)."
+          },
+          "departure": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Departure",
+            "description": "Heure de départ prévue (ISO 8601)."
+          },
+          "confidence": {
+            "type": "number",
+            "maximum": 0.99,
+            "minimum": 0.5,
+            "title": "Confidence",
+            "description": "Niveau de confiance de l'intervalle (1 - alpha).",
+            "default": 0.9
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "origin_stop",
+          "dest_stop",
+          "departure"
+        ],
+        "title": "PredictTripInput"
+      },
+      "PredictTripOutput": {
+        "properties": {
+          "trip_id": {
+            "type": "string",
+            "pattern": "^[TP]\\d{6,}$",
+            "title": "Trip Id",
+            "description": "Identifiant de la prédiction (pour explain_prediction)."
+          },
+          "line_id": {
+            "type": "string",
+            "pattern": "^L\\d{2}$",
+            "title": "Line Id"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "q50": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Q50",
+            "description": "Durée médiane prédite, en minutes."
+          },
+          "lower": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Lower",
+            "description": "Borne basse de l'intervalle conforme, en minutes."
+          },
+          "upper": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Upper",
+            "description": "Borne haute de l'intervalle conforme, en minutes."
+          },
+          "confidence": {
+            "type": "number",
+            "maximum": 0.99,
+            "minimum": 0.5,
+            "title": "Confidence"
+          },
+          "method": {
+            "$ref": "#/components/schemas/Method"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "trip_id",
+          "line_id",
+          "mode",
+          "q50",
+          "lower",
+          "upper",
+          "confidence",
+          "method"
+        ],
+        "title": "PredictTripOutput"
+      },
+      "ReportFeedbackInput": {
+        "properties": {
+          "trip_id": {
+            "type": "string",
+            "pattern": "^[TP]\\d{6,}$",
+            "title": "Trip Id"
+          },
+          "actual_duration_min": {
+            "type": "number",
+            "maximum": 600.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Actual Duration Min",
+            "description": "Durée réellement observée, en minutes."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "trip_id",
+          "actual_duration_min"
+        ],
+        "title": "ReportFeedbackInput"
+      },
+      "ReportFeedbackOutput": {
+        "properties": {
+          "trip_id": {
+            "type": "string",
+            "pattern": "^[TP]\\d{6,}$",
+            "title": "Trip Id"
+          },
+          "covered": {
+            "type": "boolean",
+            "title": "Covered",
+            "description": "La durée réelle était-elle dans l'intervalle ?"
+          },
+          "alpha_t": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Alpha T",
+            "description": "Niveau alpha de l'ACI après la mise à jour."
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "trip_id",
+          "covered",
+          "alpha_t",
+          "message"
+        ],
+        "title": "ReportFeedbackOutput"
+      },
+      "ToolCallTrace": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "arguments": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Arguments"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "latency_ms": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Latency Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "arguments",
+          "ok",
+          "latency_ms"
+        ],
+        "title": "ToolCallTrace"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}
