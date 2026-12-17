@@ -1,9 +1,14 @@
 """Tests T13 : détection et correction du croisement des quantiles."""
 
+import json
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
+import pytest
 
-from transmobil.quantile.common import QUANTILE_COLUMNS, crossing_rate
+from transmobil.quantile import crossing
+from transmobil.quantile.common import QUANTILE_COLUMNS, crossing_rate, pinball_table
 from transmobil.quantile.crossing import compare_models, crossing_pairs, fix_crossing, mean_pinball
 
 
@@ -53,3 +58,29 @@ def test_comparaison_trois_modeles() -> None:
     table = compare_models({"a": fix_crossing(make_preds(seed=1)), "b": fix_crossing(make_preds(seed=2))})
     assert set(table["modele"]) == {"a", "b"}
     assert set(table["quantile"]) == {"q05", "q50", "q95", "q05-q95"}
+
+
+def test_pinball_table_sept_quantiles() -> None:
+    preds = fix_crossing(make_preds())
+    table = pinball_table(preds["duration_min"].to_numpy(), preds)
+    assert list(table["quantile"]) == QUANTILE_COLUMNS
+    assert (table["pinball"] >= 0).all()
+    assert table["part_sous_q"].between(0, 1).all()
+
+
+def test_main_corrige_les_fichiers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Lance le script complet sur de faux fichiers de prédictions, dans un dossier temporaire."""
+    monkeypatch.setattr(crossing, "PREDICTIONS_DIR", tmp_path)
+    for split in ("calib", "valid"):
+        make_preds(seed=3).to_parquet(tmp_path / f"lgbm_{split}.parquet", index=False)
+    (tmp_path / "lgbm_scores.json").write_text(json.dumps({"pinball_mean": 1.0}))
+
+    crossing.main()  # quantreg et qrf absents : ignorés sans erreur
+
+    for split in ("calib", "valid"):
+        assert crossing_rate(pd.read_parquet(tmp_path / f"lgbm_{split}.parquet")) == 0.0
+    scores = json.loads((tmp_path / "lgbm_scores.json").read_text())
+    assert scores["crossing_rate_before"] > 0
+    assert scores["crossing_rate_after"] == 0.0
+    assert scores["pinball_mean"] == 1.0  # les anciens scores sont conservés
+    assert (tmp_path / "quantile_comparison.json").exists()
