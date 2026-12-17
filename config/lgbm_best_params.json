@@ -10,7 +10,7 @@
     "reg_lambda": 0.039476691340408224
   },
   "n_trials": 30,
-  "validation": "entraînement mois 1-6, évaluation juillet, quantiles 0.05/0.50/0.95",
+  "validation": "entraÃ®nement mois 1-6, Ã©valuation juillet, quantiles 0.05/0.50/0.95",
   "trials": [
     {
       "number": 0,

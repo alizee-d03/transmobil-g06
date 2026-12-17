@@ -133,7 +133,7 @@ def tune(
         ],
     }
     BEST_PARAMS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    BEST_PARAMS_PATH.write_text(json.dumps(journal, indent=2, ensure_ascii=False))
+    BEST_PARAMS_PATH.write_text(json.dumps(journal, indent=2, ensure_ascii=False), encoding="utf-8")
     return dict(study.best_params)
 
 
@@ -165,7 +165,7 @@ def main(n_trials: int = DEFAULT_TRIALS, skip_tuning: bool = False) -> None:
     train = pd.read_parquet(PROCESSED_DIR / "train.parquet")
 
     if skip_tuning and BEST_PARAMS_PATH.exists():
-        params = json.loads(BEST_PARAMS_PATH.read_text())["best_params"]
+        params = json.loads(BEST_PARAMS_PATH.read_text(encoding="utf-8"))["best_params"]
         print(f"Paramètres relus dans {BEST_PARAMS_PATH}")
     else:
         print(f"Optimisation Optuna : {n_trials} essais (mois 1-6 -> juillet)...")
