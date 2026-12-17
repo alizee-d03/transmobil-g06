@@ -33,14 +33,102 @@
       }
     },
     "split": {
-      "coverage": 0.0,
-      "mean_width": 0.0,
-      "winkler": 0.0
+      "model": "lgbm",
+      "coverage": 0.8979,
+      "mean_width": 29.8777,
+      "winkler": 69.2088,
+      "q_hat": 16.0778,
+      "coverage_by_mode": {
+        "brt": 0.9877,
+        "bus": 0.8896,
+        "minibus": 0.831
+      }
     },
     "cqr": {
-      "coverage": 0.0,
-      "mean_width": 0.0,
-      "winkler": 0.0
+      "model": "lgbm",
+      "coverage": 0.8964,
+      "mean_width": 27.7163,
+      "winkler": 47.0396,
+      "q_hat": 0.057,
+      "coverage_by_mode": {
+        "brt": 0.9055,
+        "bus": 0.8936,
+        "minibus": 0.896
+      },
+      "by_model": {
+        "quantreg": {
+          "split": {
+            "coverage": 0.8998,
+            "mean_width": 30.3296,
+            "winkler": 69.0241,
+            "q_hat": 16.3585,
+            "coverage_by_mode": {
+              "brt": 0.9881,
+              "bus": 0.8909,
+              "minibus": 0.8365
+            }
+          },
+          "cqr": {
+            "coverage": 0.8953,
+            "mean_width": 28.2195,
+            "winkler": 47.3438,
+            "q_hat": -0.0164,
+            "coverage_by_mode": {
+              "brt": 0.8961,
+              "bus": 0.8945,
+              "minibus": 0.8969
+            }
+          }
+        },
+        "lgbm": {
+          "split": {
+            "coverage": 0.8979,
+            "mean_width": 29.8777,
+            "winkler": 69.2088,
+            "q_hat": 16.0778,
+            "coverage_by_mode": {
+              "brt": 0.9877,
+              "bus": 0.8896,
+              "minibus": 0.831
+            }
+          },
+          "cqr": {
+            "coverage": 0.8964,
+            "mean_width": 27.7163,
+            "winkler": 47.0396,
+            "q_hat": 0.057,
+            "coverage_by_mode": {
+              "brt": 0.9055,
+              "bus": 0.8936,
+              "minibus": 0.896
+            }
+          }
+        },
+        "qrf": {
+          "split": {
+            "coverage": 0.8959,
+            "mean_width": 30.4486,
+            "winkler": 70.6925,
+            "q_hat": 16.45,
+            "coverage_by_mode": {
+              "brt": 0.9881,
+              "bus": 0.8862,
+              "minibus": 0.831
+            }
+          },
+          "cqr": {
+            "coverage": 0.8968,
+            "mean_width": 29.8449,
+            "winkler": 50.2936,
+            "q_hat": 0.1,
+            "coverage_by_mode": {
+              "brt": 0.9154,
+              "bus": 0.8991,
+              "minibus": 0.8695
+            }
+          }
+        }
+      }
     },
     "mondrian": {
       "coverage": 0.0,
