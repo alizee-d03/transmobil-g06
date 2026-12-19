@@ -8,7 +8,7 @@ import sys
 import httpx
 from dotenv import load_dotenv
 
-from transmobil.agent.llm import OllamaClient
+from transmobil.agent.llm import make_llm
 from transmobil.agent.loop import Agent
 
 
@@ -16,7 +16,7 @@ def main() -> None:
     load_dotenv()
     question = " ".join(sys.argv[1:]) or "Je pars de Parcelles U17 à 7h30, j'arrive à Gare Petersen quand ?"
     with httpx.Client(base_url=os.environ.get("API_URL", "http://localhost:8000"), timeout=30) as api:
-        result = Agent(OllamaClient(), api).run(question)
+        result = Agent(make_llm(), api).run(question)
     print(f"Question : {question}")
     for t in result.traces:
         status = "ok" if t.ok else "ERREUR"
