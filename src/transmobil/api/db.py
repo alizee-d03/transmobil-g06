@@ -57,10 +57,13 @@ CREATE INDEX IF NOT EXISTS idx_feedbacks_trip ON feedbacks(trip_id);
 @dataclass(frozen=True)
 class StoredPrediction:
     trip_id: str
+    origin_stop: str
+    dest_stop: str
     line_id: str
     mode: str
     weather: str
     departure: datetime
+    q50: float
     confidence: float
     lower: float
     upper: float
@@ -103,7 +106,8 @@ class Database:
     def get_prediction(self, trip_id: str) -> StoredPrediction | None:
         with self._connect() as conn:
             r = conn.execute(
-                "SELECT trip_id, line_id, mode, weather, departure, confidence, lower, upper "
+                "SELECT trip_id, origin_stop, dest_stop, line_id, mode, weather, departure, q50, "
+                "confidence, lower, upper "
                 "FROM predictions WHERE trip_id = ?",
                 (trip_id,),
             ).fetchone()
@@ -111,10 +115,13 @@ class Database:
             return None
         return StoredPrediction(
             trip_id=r["trip_id"],
+            origin_stop=r["origin_stop"],
+            dest_stop=r["dest_stop"],
             line_id=r["line_id"],
             mode=r["mode"],
             weather=r["weather"],
             departure=datetime.fromisoformat(r["departure"]),
+            q50=r["q50"],
             confidence=r["confidence"],
             lower=r["lower"],
             upper=r["upper"],

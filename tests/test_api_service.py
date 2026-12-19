@@ -1,5 +1,6 @@
 """Tests T20 : service de prédiction (lignes, distance, conditions, CQR) et base SQLite."""
 
+import time
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -9,7 +10,7 @@ import pandas as pd
 import pytest
 
 from transmobil.api.db import Database
-from transmobil.api.service import PredictionService, UnknownRouteError, base_pair, load_service
+from transmobil.api.service import PredictionService, UnknownRouteError, _display, base_pair, load_service
 from transmobil.data.features import build_features
 from transmobil.quantile.crossing import fix_crossing
 from transmobil.quantile.lgbm import LGBMQuantileModel
@@ -151,8 +152,30 @@ def test_base_sqlite(tmp_path: Path) -> None:
     assert db.count_predictions() == 2
     stored = db.get_prediction(first)
     assert stored is not None and stored.lower == 9.5 and stored.departure == datetime(2025, 10, 1, 8)
+    assert (stored.origin_stop, stored.dest_stop, stored.q50) == ("S001", "S005", 15.0)
     assert db.get_prediction("P999999") is None
     assert db.recent_feedbacks(7) == []
     db.insert_feedback(first, 12.0, True, 0.1)
     rows = db.recent_feedbacks(7)
     assert len(rows) == 1 and rows[0]["covered"] == 1 and rows[0]["mode"] == "brt"
+
+
+def test_explication_cinq_facteurs_en_moins_de_300_ms(service: PredictionService) -> None:
+    """Critère de fin de T21 : 5 facteurs renvoyés en moins de 300 ms."""
+    departure = datetime(2025, 9, 15, 7, 30)
+    service.explain("S001", "S005", "L01", departure)  # premier appel (chauffe)
+    start = time.perf_counter()
+    factors = service.explain("S001", "S005", "L01", departure)
+    assert time.perf_counter() - start < 0.3
+    assert len(factors) == 5
+    assert all(set(f) == {"feature", "value", "contribution_min"} for f in factors)
+    contributions = [abs(f["contribution_min"]) for f in factors]
+    assert contributions == sorted(contributions, reverse=True)  # du plus au moins important
+
+
+def test_valeurs_lisibles() -> None:
+    assert _display("minute_of_day", 450) == "07:30"
+    assert _display("day_of_week", 6) == "dimanche"
+    assert _display("traffic_index", float("nan")) is None
+    assert _display("weather", "forte_pluie") == "forte_pluie"
+    assert _display("distance_km", 7.4567) == 7.457

@@ -6,6 +6,7 @@ Cinq routes, conformes au contrat d'Alizée (api/schemas.py, T04) :
 - POST /feedback : durée réelle d'un trajet prédit -> couvert ou non, mise à jour d'alpha ;
 - GET  /health   : état du service ;
 - GET  /coverage : couverture glissante (fenêtre en jours, par mode), alerte sous 85 %.
+Route en plus (T21) : GET /explain/{trip_id} pour l'outil explain_prediction de l'agent.
 
 Lancement :
     python -m transmobil.api.service              # une fois : entraîne et sauvegarde le modèle
@@ -19,7 +20,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Query
 
-from transmobil.agent.schemas import Method, Mode
+from transmobil.agent.schemas import ExplainPredictionOutput, Factor, Method, Mode
 from transmobil.api.db import Database
 from transmobil.api.schemas import (
     COVERAGE_ALERT,
@@ -129,6 +130,19 @@ def create_app(
             alpha_t=app.state.alpha,
             message=f"Durée réelle {body.actual_duration_min:.1f} min {verdict} l'intervalle "
             f"[{stored.lower:.1f} ; {stored.upper:.1f}].",
+        )
+
+    @app.get("/explain/{trip_id}", response_model=ExplainPredictionOutput, summary="Expliquer une prédiction")
+    def explain(trip_id: str) -> ExplainPredictionOutput:
+        db: Database = app.state.db
+        stored = db.get_prediction(trip_id)
+        if stored is None:
+            raise HTTPException(404, f"trajet {trip_id} inconnu")
+        factors = get_service().explain(
+            stored.origin_stop, stored.dest_stop, stored.line_id, stored.departure
+        )
+        return ExplainPredictionOutput(
+            trip_id=trip_id, q50=stored.q50, factors=[Factor(**f) for f in factors]
         )
 
     @app.get("/health", response_model=HealthResponse)
