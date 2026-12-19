@@ -31,7 +31,7 @@ from transmobil.conformal.split_cqr import CQR
 from transmobil.data.features import build_features
 from transmobil.data.ingestion import RAW_DIR, load_calendar, load_lines, load_trips
 from transmobil.quantile.crossing import fix_crossing
-from transmobil.quantile.lgbm import BEST_PARAMS_PATH, LGBMQuantileModel
+from transmobil.quantile.lgbm import BEST_PARAMS_PATH, LGBMQuantileModel, prepare
 
 SERVICE_PATH = Path("models/service.pkl")
 MODEL_VERSION = "lgbm-cqr-0.1.0"
@@ -40,6 +40,23 @@ METHOD = "cqr"
 # Intervalle de base selon la confiance demandée : la paire de quantiles la plus étroite
 # dont le niveau nominal couvre la demande ; la CQR ajuste ensuite au niveau exact.
 BASE_PAIRS = [(0.50, "q25", "q75"), (0.80, "q10", "q90"), (0.90, "q05", "q95")]
+
+
+# Noms lisibles des variables, pour les réponses de l'agent (explain_prediction).
+FEATURE_LABELS = {
+    "line_id": "ligne",
+    "mode": "mode",
+    "weather": "météo",
+    "event": "événement",
+    "n_stops": "nombre d'arrêts",
+    "distance_km": "distance (km)",
+    "traffic_index": "indice de trafic",
+    "traffic_missing": "capteur de trafic en panne",
+    "minute_of_day": "heure de départ",
+    "day_of_week": "jour de la semaine",
+    "is_weekend": "week-end",
+}
+DAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
 
 
 class UnknownRouteError(ValueError):
@@ -169,11 +186,55 @@ class PredictionService:
             confidence=confidence,
         )
 
+    # ------------------------------------------------------------ explication
+    def explain(
+        self, origin: str, dest: str, line_id: str, departure: datetime, n_factors: int = 5
+    ) -> list[dict[str, Any]]:
+        """Les n facteurs qui pèsent le plus sur q50 (valeurs SHAP, en minutes).
+
+        LightGBM calcule les valeurs SHAP exactes de ses arbres (TreeSHAP, même algorithme
+        que shap.TreeExplainer) avec pred_contrib=True. Elles s'additionnent en log(durée) ;
+        on les répartit en minutes au prorata, pour que leur somme fasse exactement
+        q50 - (durée de référence du modèle).
+        """
+        trips = self._trip_rows(origin, dest, departure)
+        trips = trips[trips["line_id"] == line_id] if (trips["line_id"] == line_id).any() else trips.iloc[:1]
+        features = build_features(trips)
+        x = prepare(features)
+        contrib = np.asarray(self.model.models[0.5].predict(x, pred_contrib=True))[0]
+        phi, base = contrib[:-1], float(contrib[-1])
+        q50, base_min = float(np.exp(base + phi.sum())), float(np.exp(base))
+        total = float(phi.sum())
+        minutes = phi / total * (q50 - base_min) if abs(total) > 1e-9 else phi * q50
+        order = np.argsort(-np.abs(minutes))[:n_factors]
+        row = features.iloc[0]
+        return [
+            {
+                "feature": FEATURE_LABELS.get(str(x.columns[i]), str(x.columns[i])),
+                "value": _display(str(x.columns[i]), row[x.columns[i]]),
+                "contribution_min": round(float(minutes[i]), 2),
+            }
+            for i in order
+        ]
+
     # ------------------------------------------------------------- sauvegarde
     def save(self, path: Path = SERVICE_PATH) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("wb") as f:
             pickle.dump(self, f)
+
+
+def _display(feature: str, value: Any) -> str | float | None:
+    """Valeur lisible : 450 -> « 07:30 », 0 -> « lundi », NaN -> None."""
+    if value is None or (isinstance(value, float) and np.isnan(value)):
+        return None
+    if feature == "minute_of_day":
+        return f"{int(value) // 60:02d}:{int(value) % 60:02d}"
+    if feature == "day_of_week":
+        return DAYS[int(value)]
+    if isinstance(value, (int, float, np.integer, np.floating)):
+        return round(float(value), 3)
+    return str(value)
 
 
 def load_service(path: Path = SERVICE_PATH) -> PredictionService | None:

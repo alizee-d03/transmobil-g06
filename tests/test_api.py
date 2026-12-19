@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -23,6 +24,12 @@ class FakeService(PredictionService):
         if origin == "S099":
             raise UnknownRouteError("aucune ligne")
         return TripPrediction("L05", "bus", "sec", "aucun", 18.0, 30.0, 42.0, 20.0, 40.0, confidence)
+
+    def explain(
+        self, origin: str, dest: str, line_id: str, departure: datetime, n_factors: int = 5
+    ) -> list[dict[str, Any]]:
+        names = ["heure de départ", "distance (km)", "météo", "ligne", "indice de trafic"]
+        return [{"feature": n, "value": None, "contribution_min": 5.0 - i} for i, n in enumerate(names)]
 
 
 def fake_chat(body: ChatRequest) -> ChatResponse:
@@ -94,3 +101,14 @@ def test_sans_modele_ni_agent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
         assert c.get("/health").json()["status"] == "degraded"
         assert c.post("/predict", json=PAYLOAD).status_code == 503
         assert c.post("/chat", json={"message": "bonjour"}).status_code == 503
+
+
+def test_explain(client: TestClient) -> None:
+    trip_id = client.post("/predict", json=PAYLOAD).json()["trip_id"]
+    r = client.get(f"/explain/{trip_id}")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["trip_id"] == trip_id and body["q50"] == 30.0
+    assert len(body["factors"]) == 5
+    assert body["factors"][0] == {"feature": "heure de départ", "value": None, "contribution_min": 5.0}
+    assert client.get("/explain/P999999").status_code == 404
