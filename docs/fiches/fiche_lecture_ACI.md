@@ -1,7 +1,7 @@
 # Fiche de lecture — ACI (Adaptive Conformal Inference)
 
 **Article** : Gibbs, Candès (2021), *Adaptive Conformal Inference Under Distribution Shift*, NeurIPS
-**Rédigée par** : Alizée Deconinck (étudiante B) — tâche T02
+**Rédigée par** : Alizée DECONINCK (étudiante B) — tâche T02
 
 ## 1. Le problème
 
