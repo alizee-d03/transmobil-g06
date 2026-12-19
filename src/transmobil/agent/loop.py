@@ -3,6 +3,11 @@
 À chaque tour : on envoie la conversation au LLM ; s'il demande des outils, on les
 exécute et on lui renvoie les résultats ; on recommence jusqu'à ce qu'il réponde en
 texte (au plus `max_steps` fois, pour éviter une boucle infinie).
+
+Garde-fous côté code (un petit modèle ne respecte pas toujours le prompt) :
+- predict_trip n'accepte que des arrêts obtenus par resolve_stop dans ce tour ;
+- si resolve_stop a renvoyé plusieurs arrêts, l'agent doit demander à l'usager (EF3.2) ;
+- une réponse vide n'est jamais acceptée comme réponse finale.
 """
 
 from __future__ import annotations
@@ -10,32 +15,56 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from typing import Any
 
 import httpx
 
-from transmobil.agent.llm import LLMClient
+from transmobil.agent.llm import LLMClient, ToolCall
 from transmobil.agent.schemas import tool_definitions
 from transmobil.agent.tools import execute_tool
 from transmobil.api.schemas import ToolCallTrace
 
+JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+MOIS = (
+    "janvier", "février", "mars", "avril", "mai", "juin",
+    "juillet", "août", "septembre", "octobre", "novembre", "décembre",
+)  # fmt: skip
+STOP_ARGUMENTS = ("origin_stop", "dest_stop")
+
 SYSTEM_PROMPT = """Tu es l'assistant de TransMobil SA, le réseau de bus, BRT et minibus de Dakar.
-Nous sommes le {now:%A %d %B %Y}, il est {now:%H:%M}.
+Aujourd'hui : {today}, il est {time}.
+Les 7 prochains jours (utilise ces dates ISO pour « lundi », « demain »...) :
+{calendar}
 
 Règles :
 1. Réponds toujours en français, en phrases courtes.
 2. N'invente JAMAIS un chiffre : toute durée, heure ou probabilité doit venir d'un outil.
-3. Pour chaque arrêt cité par l'usager, appelle d'abord resolve_stop pour obtenir son identifiant (S001...).
-4. Si resolve_stop renvoie plusieurs arrêts, NE CHOISIS PAS : demande à l'usager lequel il veut.
-5. Si resolve_stop ne renvoie aucun arrêt, dis-le et demande de reformuler.
-6. Pour une durée, donne la fourchette (lower à upper) et le niveau de confiance, pas seulement la médiane.
-7. Si un outil renvoie "error", corrige tes arguments ou explique le problème à l'usager.
-8. Si la question n'a rien à voir avec les trajets TransMobil, dis poliment que tu ne peux pas aider.
+3. Pour CHAQUE arrêt cité par l'usager, appelle d'abord resolve_stop.
+4. Utilise UNIQUEMENT les stop_id renvoyés par resolve_stop, recopiés exactement (ex. S032).
+5. Si resolve_stop renvoie plusieurs arrêts, NE CHOISIS PAS : demande à l'usager lequel il veut.
+6. Si resolve_stop ne renvoie aucun arrêt, dis-le et demande de reformuler.
+7. Pour une durée, donne la fourchette (lower à upper) et le niveau de confiance.
+8. Si un outil renvoie "error", lis le message et réessaie avec des arguments corrigés.
+   Après 2 échecs sur le même outil, explique le problème à l'usager.
+9. Si la question n'a rien à voir avec les trajets TransMobil, dis poliment que tu ne peux pas aider.
 """
 
+EMPTY_ANSWER_NUDGE = (
+    "Ta réponse est vide. Corrige l'appel d'outil en erreur ou réponds à l'usager en français."
+)
 FALLBACK = "Désolé, je n'ai pas réussi à répondre. Pouvez-vous reformuler votre question ?"
+
+
+def format_day(day: datetime) -> str:
+    return f"{JOURS[day.weekday()]} {day.day} {MOIS[day.month - 1]} {day.year}"
+
+
+def system_prompt(now: datetime) -> str:
+    days = [now + timedelta(days=i) for i in range(7)]
+    calendar = "\n".join(f"- {format_day(d)} -> {d:%Y-%m-%d}" for d in days)
+    return SYSTEM_PROMPT.format(today=format_day(now), time=f"{now:%H:%M}", calendar=calendar)
 
 
 @dataclass
@@ -45,12 +74,46 @@ class AgentResult:
     traces: list[ToolCallTrace]
 
 
+@dataclass
+class StopMemory:
+    """Arrêts obtenus par resolve_stop pendant ce tour de dialogue."""
+
+    sure: dict[str, str] = field(default_factory=dict)  # stop_id -> nom (un seul candidat)
+    ambiguous: dict[str, str] = field(default_factory=dict)  # plusieurs candidats : demander
+
+    def remember(self, result: dict[str, Any]) -> None:
+        found = {c["stop_id"]: c["stop_name"] for c in result.get("candidates", [])}
+        (self.sure if len(found) == 1 else self.ambiguous).update(found)
+
+    def _available(self) -> str:
+        return ", ".join(f"{stop_id} = {name}" for stop_id, name in self.sure.items()) or "aucun"
+
+    def check(self, arguments: dict[str, Any]) -> str | None:
+        """Message d'erreur si un arrêt n'a pas été obtenu proprement, sinon None."""
+        for key in STOP_ARGUMENTS:
+            stop_id = str(arguments.get(key, ""))
+            if stop_id in self.sure:
+                continue
+            if stop_id in self.ambiguous:
+                names = ", ".join(self.ambiguous.values())
+                return (
+                    f"plusieurs arrêts correspondent ({names}) : ne choisis pas toi-même, "
+                    "pose la question à l'usager."
+                )
+            return (
+                f"{key}={stop_id!r} n'a pas été obtenu par resolve_stop. "
+                f"Arrêts disponibles : {self._available()}. "
+                "Recopie exactement l'un de ces stop_id (origin_stop = départ, dest_stop = arrivée)."
+            )
+        return None
+
+
 class Agent:
     def __init__(
         self,
         llm: LLMClient,
         api: httpx.Client,
-        max_steps: int = 6,
+        max_steps: int = 8,
         now: Callable[[], datetime] = datetime.now,
     ) -> None:
         self.llm = llm
@@ -58,16 +121,30 @@ class Agent:
         self.max_steps = max_steps
         self.now = now
 
+    def _execute(self, call: ToolCall, stops: StopMemory) -> dict[str, Any]:
+        if call.name == "predict_trip":
+            problem = stops.check(call.arguments)
+            if problem:
+                return {"error": problem}
+        result = execute_tool(call.name, call.arguments, self.api)
+        if call.name == "resolve_stop" and "error" not in result:
+            stops.remember(result)
+        return result
+
     def run(self, message: str, history: list[dict[str, Any]] | None = None) -> AgentResult:
-        system = {"role": "system", "content": SYSTEM_PROMPT.format(now=self.now())}
+        system = {"role": "system", "content": system_prompt(self.now())}
         messages: list[dict[str, Any]] = [system, *(history or []), {"role": "user", "content": message}]
         traces: list[ToolCallTrace] = []
+        stops = StopMemory()
         tools = tool_definitions()
 
         for _ in range(self.max_steps):
             turn = self.llm.chat(messages, tools)
 
-            if not turn.tool_calls:  # réponse finale en texte
+            if not turn.tool_calls:
+                if not turn.text.strip():  # réponse vide : on relance le LLM
+                    messages.append({"role": "user", "content": EMPTY_ANSWER_NUDGE})
+                    continue
                 messages.append({"role": "assistant", "content": turn.text})
                 return AgentResult(turn.text, messages[1:], traces)
 
@@ -84,7 +161,7 @@ class Agent:
             # ... puis on exécute chaque outil et on lui renvoie le résultat.
             for call in turn.tool_calls:
                 start = time.perf_counter()
-                result = execute_tool(call.name, call.arguments, self.api)
+                result = self._execute(call, stops)
                 latency_ms = (time.perf_counter() - start) * 1000
                 traces.append(
                     ToolCallTrace(
