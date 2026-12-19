@@ -18,7 +18,7 @@ evaluate:
 	$(PY) -m transmobil.metrics
 
 serve:
-	uvicorn transmobil.api:app --reload
+	uvicorn transmobil.api.app:app --reload
 
 replay:
 	$(PY) -m transmobil.api.replay
