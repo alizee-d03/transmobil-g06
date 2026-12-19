@@ -7,12 +7,16 @@ texte (au plus `max_steps` fois, pour éviter une boucle infinie).
 Garde-fous côté code (un petit modèle ne respecte pas toujours le prompt) :
 - predict_trip n'accepte que des arrêts obtenus par resolve_stop dans ce tour ;
 - si resolve_stop a renvoyé plusieurs arrêts, l'agent doit demander à l'usager (EF3.2) ;
-- une réponse vide n'est jamais acceptée comme réponse finale.
+- s'il recopie mal les stop_id alors que resolve_stop a trouvé exactement deux arrêts,
+  on les corrige (départ = premier arrêt cité, arrivée = second) ;
+- une réponse vide n'est jamais acceptée comme réponse finale ;
+- une réponse avec un chiffre absent de la question, sans predict_trip réussi, est refusée.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -53,6 +57,10 @@ Règles :
 
 EMPTY_ANSWER_NUDGE = (
     "Ta réponse est vide. Corrige l'appel d'outil en erreur ou réponds à l'usager en français."
+)
+INVENTED_NUMBER_NUDGE = (
+    "Ta réponse contient un chiffre qui ne vient d'aucun outil. N'invente rien : appelle "
+    "predict_trip avec les stop_id de resolve_stop, ou explique le problème sans chiffre."
 )
 FALLBACK = "Désolé, je n'ai pas réussi à répondre. Pouvez-vous reformuler votre question ?"
 
@@ -107,6 +115,18 @@ class StopMemory:
             )
         return None
 
+    def fix(self, arguments: dict[str, Any]) -> dict[str, Any] | None:
+        """stop_id corrigés si resolve_stop a trouvé exactement deux arrêts sûrs, sinon None."""
+        if self.ambiguous or len(self.sure) != 2:
+            return None
+        origin, dest = self.sure
+        return {**arguments, "origin_stop": origin, "dest_stop": dest}
+
+
+def invented_numbers(answer: str, question: str) -> bool:
+    """Vrai si la réponse contient un nombre qui n'apparaît pas dans la question."""
+    return bool(set(re.findall(r"\d+", answer)) - set(re.findall(r"\d+", question)))
+
 
 class Agent:
     def __init__(
@@ -124,7 +144,10 @@ class Agent:
     def _execute(self, call: ToolCall, stops: StopMemory) -> dict[str, Any]:
         if call.name == "predict_trip":
             problem = stops.check(call.arguments)
-            if problem:
+            fixed = stops.fix(call.arguments) if problem else None
+            if fixed is not None:
+                call.arguments = fixed  # la trace montre les arguments réellement utilisés
+            elif problem:
                 return {"error": problem}
         result = execute_tool(call.name, call.arguments, self.api)
         if call.name == "resolve_stop" and "error" not in result:
@@ -144,6 +167,11 @@ class Agent:
             if not turn.tool_calls:
                 if not turn.text.strip():  # réponse vide : on relance le LLM
                     messages.append({"role": "user", "content": EMPTY_ANSWER_NUDGE})
+                    continue
+                predicted = any(t.name == "predict_trip" and t.ok for t in traces)
+                if not predicted and invented_numbers(turn.text, message):
+                    messages.append({"role": "assistant", "content": turn.text})
+                    messages.append({"role": "user", "content": INVENTED_NUMBER_NUDGE})
                     continue
                 messages.append({"role": "assistant", "content": turn.text})
                 return AgentResult(turn.text, messages[1:], traces)
