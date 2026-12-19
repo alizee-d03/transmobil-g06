@@ -26,6 +26,7 @@ from transmobil.agent.schemas import (
 
 STOPS_PATH = Path("data/raw/stops.csv")
 MIN_SCORE = 0.6  # en dessous, l'arrêt n'est pas proposé
+CONTAINS_SCORE = 0.9  # score donné quand le nom de l'arrêt contient la requête
 MAX_CANDIDATES = 5
 
 
@@ -43,21 +44,26 @@ def load_stops(path: Path = STOPS_PATH) -> tuple[dict[str, str], ...]:
 
 
 def resolve_stop(query: str, stops: tuple[dict[str, str], ...]) -> dict[str, Any]:
-    """Arrêts dont le nom ressemble à `query`, du plus au moins similaire."""
+    """Arrêts dont le nom ressemble à `query`, du plus au moins similaire.
+
+    - nom exact : un seul candidat (pas d'ambiguïté) ;
+    - sinon, si des noms contiennent la requête, on ne garde qu'eux ;
+    - sinon, recherche floue (score >= MIN_SCORE).
+    """
     q = normalize(query)
     scored: list[tuple[float, dict[str, str]]] = []
     for stop in stops:
         name = normalize(stop["stop_name"])
         score = SequenceMatcher(None, q, name).ratio()
         if q in name:  # « petersen » est contenu dans « gare petersen »
-            score = max(score, 0.9)
+            score = max(score, CONTAINS_SCORE)
         scored.append((score, stop))
 
     ranked = sorted(scored, key=lambda pair: pair[0], reverse=True)
     if ranked and ranked[0][0] == 1.0:  # nom exact : pas d'ambiguïté
         best = ranked[:1]
     else:
-        contains = [(score, stop) for score, stop in ranked if score >= 0.9]
+        contains = [(score, stop) for score, stop in ranked if score >= CONTAINS_SCORE]
         pool = contains or ranked  # si des noms contiennent la requête, on ne garde qu'eux
         best = [(score, stop) for score, stop in pool if score >= MIN_SCORE][:MAX_CANDIDATES]
 
@@ -73,6 +79,12 @@ def resolve_stop(query: str, stops: tuple[dict[str, str], ...]) -> dict[str, Any
     return {"candidates": candidates}
 
 
+def unknown_stops(*stop_ids: str) -> list[str]:
+    """Identifiants qui n'existent pas dans stops.csv (ex. inventés par le LLM)."""
+    known = {stop["stop_id"] for stop in load_stops()}
+    return [stop_id for stop_id in stop_ids if stop_id not in known]
+
+
 def execute_tool(name: str, arguments: dict[str, Any], api: httpx.Client) -> dict[str, Any]:
     """Valide les arguments, exécute l'outil, valide la sortie. Ne lève jamais d'exception."""
     try:
@@ -84,6 +96,12 @@ def execute_tool(name: str, arguments: dict[str, Any], api: httpx.Client) -> dic
         if isinstance(args, ResolveStopInput):
             result: dict[str, Any] = resolve_stop(args.query, load_stops())
         elif isinstance(args, PredictTripInput):
+            unknown = unknown_stops(args.origin_stop, args.dest_stop)
+            if unknown:
+                return {
+                    "error": f"arrêt(s) inconnu(s) : {', '.join(unknown)}. "
+                    "Utilise exactement le stop_id renvoyé par resolve_stop."
+                }
             response = api.post("/predict", json=args.model_dump(mode="json"))
             if response.status_code == 404:
                 return {"error": "aucune ligne TransMobil ne relie ces deux arrêts"}
