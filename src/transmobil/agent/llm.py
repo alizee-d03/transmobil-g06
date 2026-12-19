@@ -15,6 +15,11 @@ from typing import Any, Protocol
 import httpx
 
 MISTRAL_URL = "https://api.mistral.ai/v1/chat/completions"
+MISTRAL_ERRORS = {  # erreurs de compte : message clair plutôt qu'un traceback
+    401: "clé LLM_API_KEY refusée par Mistral : vérifie-la dans le fichier .env",
+    402: "compte Mistral sans formule active : choisis la formule gratuite « Experiment » "
+    "sur https://console.mistral.ai (Billing), puis réessaie",
+}
 
 
 @dataclass
@@ -149,6 +154,8 @@ class MistralClient:
             if response.status_code != 429:  # 429 = trop de requêtes : on attend et on réessaie
                 break
             time.sleep(2 * (attempt + 1))
+        if response.status_code in MISTRAL_ERRORS:
+            raise RuntimeError(MISTRAL_ERRORS[response.status_code])
         response.raise_for_status()
         msg = response.json()["choices"][0]["message"]
         return AssistantTurn(text=msg.get("content") or "", tool_calls=_parse_calls(msg.get("tool_calls")))
