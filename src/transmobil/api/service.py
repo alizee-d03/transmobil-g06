@@ -1,0 +1,231 @@
+"""Service de prédiction utilisé par l'API (tâche T20).
+
+L'usager ne donne que : arrêt de départ, arrêt d'arrivée, heure, niveau de confiance.
+Le service retrouve le reste :
+- la ou les lignes qui relient les deux arrêts (lines.csv) et le nombre d'inter-arrêts ;
+- la distance (table des trajets passés ; sinon part de la longueur de la ligne) ;
+- la météo et l'événement du jour (calendrier ; sinon « sec », marché le dimanche) ;
+- l'indice de trafic habituel de la ligne à cette heure (moyenne historique).
+Puis : LightGBM quantile (T11) -> tri (T13) -> CQR (T14) au niveau de confiance demandé.
+Si plusieurs lignes relient les arrêts, on renvoie la plus rapide (q50 le plus bas).
+
+Le service entraîné est sauvegardé dans models/service.pkl pour que l'API démarre vite :
+    python -m transmobil.api.service
+"""
+
+from __future__ import annotations
+
+import importlib
+import json
+import pickle
+from dataclasses import dataclass
+from datetime import date, datetime
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from transmobil.conformal.split_cqr import CQR
+from transmobil.data.features import build_features
+from transmobil.data.ingestion import RAW_DIR, load_calendar, load_lines, load_trips
+from transmobil.quantile.crossing import fix_crossing
+from transmobil.quantile.lgbm import BEST_PARAMS_PATH, LGBMQuantileModel
+
+SERVICE_PATH = Path("models/service.pkl")
+MODEL_VERSION = "lgbm-cqr-0.1.0"
+METHOD = "cqr"
+
+# Intervalle de base selon la confiance demandée : la paire de quantiles la plus étroite
+# dont le niveau nominal couvre la demande ; la CQR ajuste ensuite au niveau exact.
+BASE_PAIRS = [(0.50, "q25", "q75"), (0.80, "q10", "q90"), (0.90, "q05", "q95")]
+
+
+class UnknownRouteError(ValueError):
+    """Aucune ligne TransMobil ne relie ces deux arrêts."""
+
+
+@dataclass(frozen=True)
+class TripContext:
+    line_id: str
+    mode: str
+    n_stops: int
+    distance_km: float
+
+
+@dataclass(frozen=True)
+class TripPrediction:
+    line_id: str
+    mode: str
+    weather: str
+    event: str
+    q05: float
+    q50: float
+    q95: float
+    lower: float
+    upper: float
+    confidence: float
+
+
+def base_pair(confidence: float) -> tuple[str, str]:
+    for level, low, high in BASE_PAIRS:
+        if confidence <= level:
+            return low, high
+    return "q05", "q95"
+
+
+class PredictionService:
+    def __init__(
+        self,
+        model: LGBMQuantileModel,
+        calib: pd.DataFrame,
+        lines: pd.DataFrame,
+        distances: dict[tuple[str, str, str], float],
+        traffic: dict[tuple[str, int], float],
+        calendar: dict[date, tuple[str, str]],
+    ) -> None:
+        self.model = model
+        self.calib = calib  # duration_min + q05..q95 (août, croisement corrigé)
+        self.lines = lines
+        self.distances = distances
+        self.traffic = traffic
+        self.calendar = calendar
+        self.version = MODEL_VERSION
+        self._cqr: dict[float, CQR] = {}
+
+    # ------------------------------------------------------------------ trajet
+    def candidates(self, origin: str, dest: str) -> list[TripContext]:
+        """Lignes qui desservent les deux arrêts (dans un sens ou dans l'autre)."""
+        found = []
+        for row in self.lines.itertuples():
+            stops = str(row.stop_sequence).split(" > ")
+            if origin in stops and dest in stops and origin != dest:
+                gap = abs(stops.index(dest) - stops.index(origin))
+                key = (str(row.line_id), origin, dest)
+                distance = self.distances.get(key, float(row.length_km) * gap / (int(row.n_stops) - 1))
+                found.append(TripContext(str(row.line_id), str(row.mode), gap, round(distance, 2)))
+        if not found:
+            raise UnknownRouteError(f"aucune ligne ne relie {origin} et {dest}")
+        return found
+
+    def conditions(self, departure: datetime) -> tuple[str, str]:
+        """Météo et événement du jour : calendrier connu, sinon temps sec (marché le dimanche)."""
+        if departure.date() in self.calendar:
+            return self.calendar[departure.date()]
+        return "sec", "marche" if departure.weekday() == 6 else "aucun"
+
+    def _trip_rows(self, origin: str, dest: str, departure: datetime) -> pd.DataFrame:
+        weather, event = self.conditions(departure)
+        rows = []
+        for i, ctx in enumerate(self.candidates(origin, dest)):
+            rows.append(
+                {
+                    "trip_id": f"Q{i:06d}",
+                    "line_id": ctx.line_id,
+                    "mode": ctx.mode,
+                    "origin_stop": origin,
+                    "dest_stop": dest,
+                    "n_stops": ctx.n_stops,
+                    "distance_km": ctx.distance_km,
+                    "departure_ts": pd.Timestamp(departure),
+                    "weather": weather,
+                    "event": event,
+                    "traffic_index": self.traffic.get((ctx.line_id, departure.hour), np.nan),
+                    "driver_experience_y": 5.0,
+                    "vehicle_age_y": 5.0,
+                }
+            )
+        return pd.DataFrame(rows)
+
+    # --------------------------------------------------------------- intervalle
+    def cqr(self, confidence: float) -> CQR:
+        """CQR calibrée sur août pour ce niveau de confiance (mise en cache)."""
+        key = round(confidence, 4)
+        if key not in self._cqr:
+            low, high = base_pair(confidence)
+            self._cqr[key] = CQR(alpha=1 - confidence).fit(
+                self.calib["duration_min"].to_numpy(), self.calib[low].to_numpy(), self.calib[high].to_numpy()
+            )
+        return self._cqr[key]
+
+    def predict(self, origin: str, dest: str, departure: datetime, confidence: float = 0.9) -> TripPrediction:
+        trips = self._trip_rows(origin, dest, departure)
+        quantiles = fix_crossing(self.model.predict(build_features(trips)))
+        best = int(np.argmin(quantiles["q50"].to_numpy()))  # ligne la plus rapide
+        q = quantiles.iloc[best]
+        low, high = base_pair(confidence)
+        lower, upper = self.cqr(confidence).predict(np.array([q[low]]), np.array([q[high]]))
+        return TripPrediction(
+            line_id=str(trips.loc[best, "line_id"]),
+            mode=str(trips.loc[best, "mode"]),
+            weather=str(trips.loc[best, "weather"]),
+            event=str(trips.loc[best, "event"]),
+            q05=float(q["q05"]),
+            q50=float(q["q50"]),
+            q95=float(q["q95"]),
+            lower=max(float(lower[0]), 0.0),
+            upper=float(upper[0]),
+            confidence=confidence,
+        )
+
+    # ------------------------------------------------------------- sauvegarde
+    def save(self, path: Path = SERVICE_PATH) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("wb") as f:
+            pickle.dump(self, f)
+
+
+def load_service(path: Path = SERVICE_PATH) -> PredictionService | None:
+    """Recharge le service sauvegardé (fichier produit par nous-mêmes), ou None s'il manque."""
+    if not path.exists():
+        return None
+    with path.open("rb") as f:
+        service: Any = pickle.load(f)  # noqa: S301 - fichier local généré par build_service
+    return service if isinstance(service, PredictionService) else None
+
+
+@lru_cache(maxsize=1)
+def _calendar_lookup() -> dict[date, tuple[str, str]]:
+    cal = load_calendar()
+    return {
+        d.date(): (str(w), str(e)) for d, w, e in zip(cal["date"], cal["weather"], cal["event"], strict=True)
+    }
+
+
+def build_service() -> PredictionService:
+    """Entraîne LightGBM (mois 1-7, paramètres Optuna) et prépare les tables de recherche."""
+    params = json.loads(BEST_PARAMS_PATH.read_text(encoding="utf-8"))["best_params"]
+    trips = load_trips(RAW_DIR / "transmobil_trips_2025_01_09.parquet")
+    train = pd.read_parquet("data/processed/train.parquet")
+    model = LGBMQuantileModel(params).fit(train)
+    calib = pd.read_parquet("data/predictions/lgbm_calib.parquet")
+
+    distances = {
+        (str(line), str(o), str(d)): float(km)
+        for (line, o, d), km in trips.groupby(["line_id", "origin_stop", "dest_stop"])["distance_km"]
+        .median()
+        .items()
+    }
+    hour = trips["departure_ts"].dt.hour
+    traffic = {
+        (str(line), int(h)): float(v)
+        for (line, h), v in trips.groupby([trips["line_id"], hour])["traffic_index"].mean().items()
+    }
+    return PredictionService(model, calib, load_lines(), distances, traffic, _calendar_lookup())
+
+
+def main() -> None:
+    # Lancé avec « python -m », ce fichier s'appelle __main__ : on passe par le vrai nom du
+    # module pour que le fichier sauvegardé référence transmobil.api.service.PredictionService
+    # (sinon l'API, qui importe le module sous son vrai nom, ne peut pas le relire).
+    module = importlib.import_module("transmobil.api.service")
+    service = module.build_service()
+    service.save()
+    print(f"Service sauvegardé dans {SERVICE_PATH} ({MODEL_VERSION})")
+    example = service.predict("S032", "S001", datetime(2025, 9, 15, 7, 30))
+    print("Exemple Parcelles U17 -> Place de l'Indépendance, lundi 7h30 :", example)
+
+
+if __name__ == "__main__":
+    main()

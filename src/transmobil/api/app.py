@@ -1,0 +1,174 @@
+"""API FastAPI de TransMobil SA (EF4.1, tâche T20).
+
+Cinq routes, conformes au contrat d'Alizée (api/schemas.py, T04) :
+- POST /predict  : fourchette conforme pour un trajet, enregistrée en base ;
+- POST /chat     : un tour de dialogue avec l'agent (branché par la partie B) ;
+- POST /feedback : durée réelle d'un trajet prédit -> couvert ou non, mise à jour d'alpha ;
+- GET  /health   : état du service ;
+- GET  /coverage : couverture glissante (fenêtre en jours, par mode), alerte sous 85 %.
+
+Lancement :
+    python -m transmobil.api.service              # une fois : entraîne et sauvegarde le modèle
+    uvicorn transmobil.api.app:app --reload
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Query
+
+from transmobil.agent.schemas import Method, Mode
+from transmobil.api.db import Database
+from transmobil.api.schemas import (
+    COVERAGE_ALERT,
+    ChatRequest,
+    ChatResponse,
+    CoverageResponse,
+    FeedbackRequest,
+    FeedbackResponse,
+    HealthResponse,
+    PredictRequest,
+    PredictResponse,
+)
+from transmobil.api.service import METHOD, PredictionService, UnknownRouteError, load_service
+
+ChatHandler = Callable[[ChatRequest], ChatResponse]
+# Mise à jour d'alpha après chaque retour (covered, alpha courant) -> nouvel alpha.
+# Par défaut alpha reste fixe ; l'ACI de la partie B (T17) se branche ici.
+AlphaUpdater = Callable[[bool, float], float]
+
+
+def _keep_alpha(covered: bool, alpha: float) -> float:
+    return alpha
+
+
+def create_app(
+    service: PredictionService | None = None,
+    database: Database | None = None,
+    chat_handler: ChatHandler | None = None,
+    alpha_updater: AlphaUpdater = _keep_alpha,
+) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if app.state.service is None:
+            app.state.service = load_service()
+        yield
+
+    app = FastAPI(title="TransMobil SA — API de prédiction", version="0.1.0", lifespan=lifespan)
+    app.state.service = service
+    app.state.db = database or Database()
+    app.state.chat_handler = chat_handler
+    app.state.alpha = 0.10
+
+    def get_service() -> PredictionService:
+        svc: PredictionService | None = app.state.service
+        if svc is None:
+            raise HTTPException(503, "modèle non chargé : lancer python -m transmobil.api.service")
+        return svc
+
+    @app.post("/predict", response_model=PredictResponse, summary="Prédire la durée d'un trajet")
+    def predict(body: PredictRequest) -> PredictResponse:
+        svc = get_service()
+        try:
+            pred = svc.predict(body.origin_stop, body.dest_stop, body.departure, body.confidence)
+        except UnknownRouteError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        db: Database = app.state.db
+        trip_id = db.insert_prediction(
+            {
+                "origin_stop": body.origin_stop,
+                "dest_stop": body.dest_stop,
+                "line_id": pred.line_id,
+                "mode": pred.mode,
+                "departure": body.departure,
+                "weather": pred.weather,
+                "event": pred.event,
+                "confidence": pred.confidence,
+                "q05": pred.q05,
+                "q50": pred.q50,
+                "q95": pred.q95,
+                "lower": pred.lower,
+                "upper": pred.upper,
+                "method": METHOD,
+                "model_version": svc.version,
+            }
+        )
+        return PredictResponse(
+            trip_id=trip_id,
+            line_id=pred.line_id,
+            mode=Mode(pred.mode),
+            q50=pred.q50,
+            lower=pred.lower,
+            upper=pred.upper,
+            confidence=pred.confidence,
+            method=Method(METHOD),
+        )
+
+    @app.post("/chat", response_model=ChatResponse)
+    def chat(body: ChatRequest) -> ChatResponse:
+        handler: ChatHandler | None = app.state.chat_handler
+        if handler is None:
+            raise HTTPException(503, "agent non branché (partie B)")
+        return handler(body)
+
+    @app.post("/feedback", response_model=FeedbackResponse, summary="Envoyer une durée réelle (ACI)")
+    def feedback(body: FeedbackRequest) -> FeedbackResponse:
+        db: Database = app.state.db
+        stored = db.get_prediction(body.trip_id)
+        if stored is None:
+            raise HTTPException(404, f"trajet {body.trip_id} inconnu")
+        covered = stored.lower <= body.actual_duration_min <= stored.upper
+        app.state.alpha = alpha_updater(covered, app.state.alpha)
+        db.insert_feedback(body.trip_id, body.actual_duration_min, covered, app.state.alpha)
+        verdict = "dans" if covered else "hors de"
+        return FeedbackResponse(
+            trip_id=body.trip_id,
+            covered=covered,
+            alpha_t=app.state.alpha,
+            message=f"Durée réelle {body.actual_duration_min:.1f} min {verdict} l'intervalle "
+            f"[{stored.lower:.1f} ; {stored.upper:.1f}].",
+        )
+
+    @app.get("/health", response_model=HealthResponse)
+    def health() -> HealthResponse:
+        svc: PredictionService | None = app.state.service
+        db: Database = app.state.db
+        return HealthResponse(
+            status="ok" if svc is not None else "degraded",
+            model_version=svc.version if svc is not None else "aucun",
+            n_predictions=db.count_predictions(),
+        )
+
+    @app.get("/coverage", response_model=CoverageResponse)
+    def coverage(
+        window_days: int = Query(7, ge=1, le=92),
+        segment: str | None = Query(None, description="mode, ligne ou météo ; tous si absent"),
+    ) -> CoverageResponse:
+        db: Database = app.state.db
+        rows = db.recent_feedbacks(window_days)
+        if segment is not None:
+            rows = [r for r in rows if segment in (r["mode"], r["line_id"], r["weather"])]
+        if not rows:
+            return CoverageResponse(
+                window_days=window_days, coverage=None, by_segment={}, n_feedbacks=0, alert=False
+            )
+        total = sum(r["covered"] for r in rows) / len(rows)
+        by_mode: dict[str, list[int]] = {}
+        for r in rows:
+            by_mode.setdefault(r["mode"], []).append(r["covered"])
+        by_segment = {mode: round(sum(v) / len(v), 4) for mode, v in sorted(by_mode.items())}
+        alert = total < COVERAGE_ALERT or any(v < COVERAGE_ALERT for v in by_segment.values())
+        return CoverageResponse(
+            window_days=window_days,
+            coverage=round(total, 4),
+            by_segment=by_segment,
+            n_feedbacks=len(rows),
+            alert=alert,
+        )
+
+    return app
+
+
+app = create_app()

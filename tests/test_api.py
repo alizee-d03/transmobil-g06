@@ -1,0 +1,96 @@
+"""Tests T20 : les 5 routes de l'API avec httpx (TestClient de FastAPI)."""
+
+from collections.abc import Iterator
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from transmobil.api.app import create_app
+from transmobil.api.db import Database
+from transmobil.api.schemas import ChatRequest, ChatResponse
+from transmobil.api.service import PredictionService, TripPrediction, UnknownRouteError
+
+
+class FakeService(PredictionService):
+    """Service factice : intervalle fixe [20 ; 40], sans modèle à entraîner."""
+
+    def __init__(self) -> None:
+        self.version = "test-0.1"
+
+    def predict(self, origin: str, dest: str, departure: datetime, confidence: float = 0.9) -> TripPrediction:
+        if origin == "S099":
+            raise UnknownRouteError("aucune ligne")
+        return TripPrediction("L05", "bus", "sec", "aucun", 18.0, 30.0, 42.0, 20.0, 40.0, confidence)
+
+
+def fake_chat(body: ChatRequest) -> ChatResponse:
+    return ChatResponse(session_id=body.session_id or "s1", answer="Entre 20 et 40 minutes.", tool_calls=[])
+
+
+@pytest.fixture()
+def client(tmp_path: Path) -> Iterator[TestClient]:
+    app = create_app(service=FakeService(), database=Database(tmp_path / "t.db"), chat_handler=fake_chat)
+    with TestClient(app) as c:
+        yield c
+
+
+PAYLOAD = {"origin_stop": "S032", "dest_stop": "S001", "departure": "2025-10-06T07:30:00", "confidence": 0.9}
+
+
+def test_health(client: TestClient) -> None:
+    r = client.get("/health")
+    assert r.status_code == 200
+    assert r.json() == {"status": "ok", "model_version": "test-0.1", "n_predictions": 0}
+
+
+def test_predict_enregistre_en_base(client: TestClient) -> None:
+    r = client.post("/predict", json=PAYLOAD)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["trip_id"] == "P000001"
+    assert body["lower"] == 20.0 and body["upper"] == 40.0 and body["method"] == "cqr"
+    assert client.get("/health").json()["n_predictions"] == 1
+
+
+def test_predict_erreurs(client: TestClient) -> None:
+    assert client.post("/predict", json={**PAYLOAD, "origin_stop": "Parcelles"}).status_code == 422
+    assert client.post("/predict", json={**PAYLOAD, "departure": "2025-10-06T03:00:00"}).status_code == 422
+    assert client.post("/predict", json={**PAYLOAD, "origin_stop": "S099"}).status_code == 404
+
+
+def test_feedback_et_coverage(client: TestClient) -> None:
+    assert client.get("/coverage").json()["coverage"] is None
+    ids = [client.post("/predict", json=PAYLOAD).json()["trip_id"] for _ in range(4)]
+    for trip_id, actual in zip(ids, [25.0, 30.0, 35.0, 55.0], strict=True):
+        r = client.post("/feedback", json={"trip_id": trip_id, "actual_duration_min": actual})
+        assert r.status_code == 200
+        assert r.json()["covered"] is (actual <= 40.0)
+    cov = client.get("/coverage", params={"window_days": 7}).json()
+    assert cov["n_feedbacks"] == 4
+    assert cov["coverage"] == 0.75
+    assert cov["by_segment"] == {"bus": 0.75}
+    assert cov["alert"] is True  # 75 % < 85 %
+    assert client.get("/coverage", params={"segment": "brt"}).json()["n_feedbacks"] == 0
+    assert client.get("/coverage", params={"segment": "L05"}).json()["n_feedbacks"] == 4
+
+
+def test_feedback_trajet_inconnu(client: TestClient) -> None:
+    r = client.post("/feedback", json={"trip_id": "P999999", "actual_duration_min": 30.0})
+    assert r.status_code == 404
+
+
+def test_chat(client: TestClient) -> None:
+    r = client.post("/chat", json={"message": "Parcelles -> Plateau à 7h30 ?"})
+    assert r.status_code == 200
+    assert r.json()["answer"].startswith("Entre")
+
+
+def test_sans_modele_ni_agent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("transmobil.api.app.load_service", lambda: None)
+    app = create_app(database=Database(tmp_path / "t.db"))
+    with TestClient(app) as c:
+        assert c.get("/health").json()["status"] == "degraded"
+        assert c.post("/predict", json=PAYLOAD).status_code == 503
+        assert c.post("/chat", json={"message": "bonjour"}).status_code == 503
