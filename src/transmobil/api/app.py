@@ -7,6 +7,8 @@ Cinq routes, conformes au contrat d'Alizée (api/schemas.py, T04) :
 - GET  /health   : état du service ;
 - GET  /coverage : couverture glissante (fenêtre en jours, par mode), alerte sous 85 %.
 Route en plus (T21) : GET /explain/{trip_id} pour l'outil explain_prediction de l'agent.
+Routes en plus (T19) pour les autres outils de l'agent : GET /conditions, POST /compare,
+POST /latest-departure.
 
 Lancement :
     python -m transmobil.api.service              # une fois : entraîne et sauvegarde le modèle
@@ -17,10 +19,26 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from datetime import datetime
 
 from fastapi import FastAPI, HTTPException, Query
 
-from transmobil.agent.schemas import ExplainPredictionOutput, Factor, Method, Mode
+from transmobil.agent.schemas import (
+    RISK_TO_QUANTILE,
+    SERVICE_HOURS,
+    CompareRoutesInput,
+    CompareRoutesOutput,
+    Event,
+    ExplainPredictionOutput,
+    Factor,
+    GetConditionsOutput,
+    LatestDepartureInput,
+    LatestDepartureOutput,
+    Method,
+    Mode,
+    RouteOption,
+    Weather,
+)
 from transmobil.api.db import Database
 from transmobil.api.schemas import (
     COVERAGE_ALERT,
@@ -143,6 +161,52 @@ def create_app(
         )
         return ExplainPredictionOutput(
             trip_id=trip_id, q50=stored.q50, factors=[Factor(**f) for f in factors]
+        )
+
+    @app.get("/conditions", response_model=GetConditionsOutput, summary="Météo, événement et trafic")
+    def conditions(when: datetime) -> GetConditionsOutput:
+        svc = get_service()
+        weather, event = svc.conditions(when)
+        return GetConditionsOutput(
+            when=when, weather=Weather(weather), event=Event(event), traffic_index=svc.traffic_at(when)
+        )
+
+    @app.post("/compare", response_model=CompareRoutesOutput, summary="Comparer les lignes possibles")
+    def compare(body: CompareRoutesInput) -> CompareRoutesOutput:
+        try:
+            preds = get_service().predict_all(body.origin_stop, body.dest_stop, body.departure)
+        except UnknownRouteError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        ranked = sorted(preds, key=lambda p: p.upper)[:3]
+        return CompareRoutesOutput(
+            routes=[
+                RouteOption(
+                    rank=i + 1,
+                    line_id=p.line_id,
+                    mode=Mode(p.mode),
+                    q50=round(p.q50, 1),
+                    lower=round(p.lower, 1),
+                    upper=round(p.upper, 1),
+                )
+                for i, p in enumerate(ranked)
+            ]
+        )
+
+    @app.post("/latest-departure", response_model=LatestDepartureOutput, summary="Départ au plus tard")
+    def latest_departure(body: LatestDepartureInput) -> LatestDepartureOutput:
+        try:
+            latest, pred, duration = get_service().latest_departure(
+                body.origin_stop, body.dest_stop, body.arrival_by, body.risk
+            )
+        except UnknownRouteError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        if latest.hour < SERVICE_HOURS[0]:
+            raise HTTPException(422, f"il faudrait partir à {latest:%H:%M}, avant le premier départ (5 h)")
+        return LatestDepartureOutput(
+            latest_departure=latest,
+            line_id=pred.line_id,
+            quantile_used=RISK_TO_QUANTILE[body.risk],  # type: ignore[arg-type]
+            duration_min=round(duration, 1),
         )
 
     @app.get("/health", response_model=HealthResponse)

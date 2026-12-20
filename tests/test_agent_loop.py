@@ -138,3 +138,15 @@ def test_reponse_vide_puis_abandon(api: httpx.Client) -> None:
     llm = ScriptedLLM([AssistantTurn(text="") for _ in range(3)])
     result = Agent(llm, api, max_steps=3).run("bonjour")
     assert result.answer == FALLBACK
+
+
+def test_garde_fou_arrets_pour_compare_routes(api: httpx.Client) -> None:
+    llm = ScriptedLLM(
+        [
+            call("compare_routes", origin_stop="S032", dest_stop="S002", departure="2026-12-19T07:30:00"),
+            AssistantTurn(text="Pouvez-vous préciser vos arrêts ?"),
+        ]
+    )
+    result = run(llm, api)
+    assert not result.traces[0].ok
+    assert "resolve_stop" in llm.seen[1][-1]["content"]

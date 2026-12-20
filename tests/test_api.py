@@ -25,6 +25,18 @@ class FakeService(PredictionService):
             raise UnknownRouteError("aucune ligne")
         return TripPrediction("L05", "bus", "sec", "aucun", 18.0, 30.0, 42.0, 20.0, 40.0, confidence)
 
+    def predict_all(
+        self, origin: str, dest: str, departure: datetime, confidence: float = 0.9
+    ) -> list[TripPrediction]:
+        brt = TripPrediction("L01", "brt", "sec", "aucun", 15.0, 25.0, 50.0, 18.0, 45.0, confidence)
+        return [self.predict(origin, dest, departure, confidence), brt]
+
+    def conditions(self, departure: datetime) -> tuple[str, str]:
+        return "forte_pluie", "match"
+
+    def traffic_at(self, when: datetime) -> float | None:
+        return 0.42
+
     def explain(
         self, origin: str, dest: str, line_id: str, departure: datetime, n_factors: int = 5
     ) -> list[dict[str, Any]]:
@@ -112,3 +124,37 @@ def test_explain(client: TestClient) -> None:
     assert len(body["factors"]) == 5
     assert body["factors"][0] == {"feature": "heure de départ", "value": None, "contribution_min": 5.0}
     assert client.get("/explain/P999999").status_code == 404
+
+
+def test_conditions(client: TestClient) -> None:
+    r = client.get("/conditions", params={"when": "2025-10-06T07:30:00"})
+    assert r.status_code == 200
+    assert r.json() == {
+        "when": "2025-10-06T07:30:00",
+        "weather": "forte_pluie",
+        "event": "match",
+        "traffic_index": 0.42,
+    }
+
+
+def test_compare_classe_par_borne_haute(client: TestClient) -> None:
+    body = {k: PAYLOAD[k] for k in ("origin_stop", "dest_stop", "departure")}
+    routes = client.post("/compare", json=body).json()["routes"]
+    assert [(r["rank"], r["line_id"]) for r in routes] == [(1, "L05"), (2, "L01")]
+    assert client.post("/compare", json={**body, "origin_stop": "S099"}).status_code == 404
+
+
+def test_latest_departure(client: TestClient) -> None:
+    body = {"origin_stop": "S032", "dest_stop": "S001", "arrival_by": "2025-10-06T09:00:00"}
+    sure = client.post("/latest-departure", json=body).json()
+    assert sure == {
+        "latest_departure": "2025-10-06T08:20:00",  # 9 h - borne haute 40 min (ligne L05)
+        "line_id": "L05",
+        "quantile_used": "q95",
+        "duration_min": 40.0,
+    }
+    median = client.post("/latest-departure", json={**body, "risk": 0.5}).json()
+    assert median["quantile_used"] == "q50" and median["latest_departure"] == "2025-10-06T08:30:00"
+    trop_tot = client.post("/latest-departure", json={**body, "arrival_by": "2025-10-06T05:20:00"})
+    assert trop_tot.status_code == 422
+    assert client.post("/latest-departure", json={**body, "risk": 0.2}).status_code == 422

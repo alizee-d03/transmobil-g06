@@ -5,12 +5,13 @@ exécute et on lui renvoie les résultats ; on recommence jusqu'à ce qu'il rép
 texte (au plus `max_steps` fois, pour éviter une boucle infinie).
 
 Garde-fous côté code (un petit modèle ne respecte pas toujours le prompt) :
-- predict_trip n'accepte que des arrêts obtenus par resolve_stop dans ce tour ;
+- les outils qui prennent deux arrêts (predict_trip, compare_routes, latest_departure)
+  n'acceptent que des arrêts obtenus par resolve_stop dans ce tour ;
 - si resolve_stop a renvoyé plusieurs arrêts, l'agent doit demander à l'usager (EF3.2) ;
 - s'il recopie mal les stop_id alors que resolve_stop a trouvé exactement deux arrêts,
   on les corrige (départ = premier arrêt cité, arrivée = second) ;
 - une réponse vide n'est jamais acceptée comme réponse finale ;
-- une réponse avec un chiffre absent de la question, sans predict_trip réussi, est refusée.
+- une réponse avec un chiffre absent de la question, sans outil chiffré réussi, est refusée.
 """
 
 from __future__ import annotations
@@ -36,6 +37,9 @@ MOIS = (
     "juillet", "août", "septembre", "octobre", "novembre", "décembre",
 )  # fmt: skip
 STOP_ARGUMENTS = ("origin_stop", "dest_stop")
+TRIP_TOOLS = {"predict_trip", "compare_routes", "latest_departure"}  # prennent deux arrêts
+# Outils dont la réponse contient des chiffres que l'agent peut citer.
+NUMERIC_TOOLS = TRIP_TOOLS | {"get_conditions", "explain_prediction", "report_feedback"}
 
 SYSTEM_PROMPT = """Tu es l'assistant de TransMobil SA, le réseau de bus, BRT et minibus de Dakar.
 Aujourd'hui : {today}, il est {time}.
@@ -53,6 +57,15 @@ Règles :
 8. Si un outil renvoie "error", lis le message et réessaie avec des arguments corrigés.
    Après 2 échecs sur le même outil, explique le problème à l'usager.
 9. Si la question n'a rien à voir avec les trajets TransMobil, dis poliment que tu ne peux pas aider.
+
+Quel outil choisir :
+- « combien de temps », « j'arrive quand » : predict_trip ;
+- « quelle ligne », « le plus sûr », « comparer » : compare_routes ;
+- « à quelle heure partir pour arriver à ... » : latest_departure (risk 0.05 par défaut ;
+  0.10, 0.25 ou 0.5 si l'usager accepte plus de risque) ;
+- « pourquoi », « qu'est-ce qui rallonge » : explain_prediction avec le trip_id de predict_trip ;
+- météo, événement, trafic : get_conditions ;
+- l'usager donne la durée réelle d'un trajet prédit : report_feedback avec son trip_id.
 """
 
 EMPTY_ANSWER_NUDGE = (
@@ -142,7 +155,7 @@ class Agent:
         self.now = now
 
     def _execute(self, call: ToolCall, stops: StopMemory) -> dict[str, Any]:
-        if call.name == "predict_trip":
+        if call.name in TRIP_TOOLS:
             problem = stops.check(call.arguments)
             fixed = stops.fix(call.arguments) if problem else None
             if fixed is not None:
@@ -168,7 +181,7 @@ class Agent:
                 if not turn.text.strip():  # réponse vide : on relance le LLM
                     messages.append({"role": "user", "content": EMPTY_ANSWER_NUDGE})
                     continue
-                predicted = any(t.name == "predict_trip" and t.ok for t in traces)
+                predicted = any(t.name in NUMERIC_TOOLS and t.ok for t in traces)
                 if not predicted and invented_numbers(turn.text, message):
                     messages.append({"role": "assistant", "content": turn.text})
                     messages.append({"role": "user", "content": INVENTED_NUMBER_NUDGE})

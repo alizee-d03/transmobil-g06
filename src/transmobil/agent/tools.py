@@ -1,7 +1,7 @@
-"""Exécution des outils de l'agent (T15 : resolve_stop et predict_trip).
+"""Exécution des 7 outils de l'agent (T15 : resolve_stop et predict_trip ; T19 : les 5 autres).
 
 Règle du cahier des charges : l'agent n'accède aux modèles QUE par l'API
-(predict_trip appelle POST /predict). resolve_stop lit seulement la liste des arrêts.
+(voir API_ROUTES). resolve_stop lit seulement la liste des arrêts.
 Toute erreur est renvoyée au LLM sous la forme {"error": "..."} pour qu'il se corrige.
 """
 
@@ -18,12 +18,25 @@ import httpx
 
 from transmobil.agent.schemas import (
     TOOLS,
-    PredictTripInput,
     ResolveStopInput,
     ToolArgumentError,
     validate_arguments,
 )
 
+# Outil -> (méthode HTTP, route de l'API). « {trip_id} » est remplacé par l'argument.
+API_ROUTES = {
+    "get_conditions": ("GET", "/conditions"),
+    "predict_trip": ("POST", "/predict"),
+    "compare_routes": ("POST", "/compare"),
+    "latest_departure": ("POST", "/latest-departure"),
+    "explain_prediction": ("GET", "/explain/{trip_id}"),
+    "report_feedback": ("POST", "/feedback"),
+}
+NOT_FOUND = {
+    "explain_prediction": "trip_id inconnu : utilise le trip_id renvoyé par predict_trip",
+    "report_feedback": "trip_id inconnu : utilise le trip_id renvoyé par predict_trip",
+}
+NO_ROUTE = "aucune ligne TransMobil ne relie ces deux arrêts"
 STOPS_PATH = Path("data/raw/stops.csv")
 MIN_SCORE = 0.6  # en dessous, l'arrêt n'est pas proposé
 CONTAINS_SCORE = 0.9  # score donné quand le nom de l'arrêt contient la requête
@@ -95,20 +108,28 @@ def execute_tool(name: str, arguments: dict[str, Any], api: httpx.Client) -> dic
     try:
         if isinstance(args, ResolveStopInput):
             result: dict[str, Any] = resolve_stop(args.query, load_stops())
-        elif isinstance(args, PredictTripInput):
-            unknown = unknown_stops(args.origin_stop, args.dest_stop)
+        else:
+            payload = args.model_dump(mode="json")
+            stop_ids = [payload[key] for key in ("origin_stop", "dest_stop") if key in payload]
+            unknown = unknown_stops(*stop_ids)
             if unknown:
                 return {
                     "error": f"arrêt(s) inconnu(s) : {', '.join(unknown)}. "
                     "Utilise exactement le stop_id renvoyé par resolve_stop."
                 }
-            response = api.post("/predict", json=args.model_dump(mode="json"))
+            method, route = API_ROUTES[name]
+            url = route.format(**payload)
+            if method == "GET":
+                params = {k: v for k, v in payload.items() if f"{{{k}}}" not in route}
+                response = api.get(url, params=params)
+            else:
+                response = api.post(url, json=payload)
             if response.status_code == 404:
-                return {"error": "aucune ligne TransMobil ne relie ces deux arrêts"}
+                return {"error": NOT_FOUND.get(name, NO_ROUTE)}
+            if response.status_code == 422:
+                return {"error": f"requête refusée par l'API : {response.json().get('detail')}"}
             response.raise_for_status()
             result = response.json()
-        else:
-            return {"error": f"l'outil {name} n'est pas encore disponible"}  # arrive en T19
     except httpx.HTTPError as exc:
         return {"error": f"service de prédiction indisponible ({exc.__class__.__name__})"}
 
