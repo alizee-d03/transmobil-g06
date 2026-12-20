@@ -16,6 +16,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from transmobil.conformal.mondrian import MIN_SIZE, MondrianCQR, segment_frame, segment_labels
 from transmobil.conformal.split_cqr import CQR, SplitConformal
 from transmobil.metrics.intervals import coverage, coverage_by_segment, mean_width, winkler_score
 from transmobil.quantile.baseline import update_metrics
@@ -64,6 +65,47 @@ def calibrate_model(
     return scores, out
 
 
+def segment_coverages(
+    y: np.ndarray, lower: np.ndarray, upper: np.ndarray, labels: pd.Series, min_valid: int
+) -> dict[str, Any]:
+    """Couverture par segment fin ; écart max - min sur les segments d'au moins `min_valid` trajets."""
+    by_seg = coverage_by_segment(y, lower, upper, labels)
+    counts = labels.value_counts()
+    big = {k: v for k, v in by_seg.items() if counts[k] >= min_valid}
+    return {
+        "worst_segment_coverage": round(min(by_seg.values()), 4),
+        "segment_gap": round(max(big.values()) - min(big.values()), 4),
+        "coverage_by_segment": {k: round(v, 4) for k, v in by_seg.items()},
+    }
+
+
+def calibrate_mondrian(calib: pd.DataFrame, valid: pd.DataFrame) -> dict[str, Any]:
+    """CQR simple et CQR Mondrian, comparées segment par segment sur `valid` (T16)."""
+    seg_cal, seg_val = segment_frame(calib), segment_frame(valid)
+    labels = segment_labels(seg_val)
+    y = valid["duration_min"].to_numpy(dtype=float)
+    out: dict[str, Any] = {}
+
+    cqr = CQR(ALPHA).fit(calib["duration_min"], calib["q05"], calib["q95"])
+    lo, hi = cqr.predict(valid["q05"], valid["q95"])
+    out["cqr"] = segment_coverages(y, np.maximum(lo, 0), hi, labels, MIN_SIZE)
+
+    mondrian = MondrianCQR(ALPHA).fit(calib["duration_min"], calib["q05"], calib["q95"], seg_cal)
+    lo, hi = mondrian.predict(valid["q05"], valid["q95"], seg_val)
+    lo = np.maximum(lo, 0)
+    q, _ = mondrian.q_hat_for(seg_val)
+    out["mondrian"] = {
+        "coverage": round(coverage(y, lo, hi), 4),
+        "mean_width": round(mean_width(lo, hi), 4),
+        "winkler": round(winkler_score(y, lo, hi, ALPHA), 4),
+        **segment_coverages(y, lo, hi, labels, MIN_SIZE),
+        "q_hat_by_segment": {
+            k: round(float(v), 4) for k, v in pd.Series(q).groupby(labels.to_numpy()).first().items()
+        },
+    }
+    return out
+
+
 def main() -> None:
     modes = pd.read_parquet(PROCESSED_DIR / "valid.parquet", columns=["trip_id", "mode"])
     results: dict[str, dict[str, dict[str, Any]]] = {}
@@ -95,6 +137,29 @@ def main() -> None:
     update_metrics("intervals", "cqr", {"model": best, **results[best]["cqr"], "by_model": by_model})
     outputs[best].to_parquet(PREDICTIONS_DIR / "cqr_valid.parquet", index=False)
     print(json.dumps(results[best]["cqr"], indent=2, ensure_ascii=False))
+
+    # T16 : Mondrian sur le meilleur modèle
+    cols = ["trip_id", "mode", "is_peak", "weather"]
+    calib = pd.read_parquet(PREDICTIONS_DIR / f"{best}_calib.parquet").merge(
+        pd.read_parquet(PROCESSED_DIR / "calib.parquet", columns=cols), on="trip_id"
+    )
+    valid = pd.read_parquet(PREDICTIONS_DIR / f"{best}_valid.parquet").merge(
+        pd.read_parquet(PROCESSED_DIR / "valid.parquet", columns=cols), on="trip_id"
+    )
+    res = calibrate_mondrian(calib, valid)
+    print(
+        f"\nSegments mode × pointe × météo (écart sur les segments >= {MIN_SIZE} trajets) :\n"
+        f"  CQR      : pire segment {res['cqr']['worst_segment_coverage']:.3f}, "
+        f"écart {res['cqr']['segment_gap']:.3f}\n"
+        f"  Mondrian : pire segment {res['mondrian']['worst_segment_coverage']:.3f}, "
+        f"écart {res['mondrian']['segment_gap']:.3f}, couverture {res['mondrian']['coverage']:.3f}, "
+        f"largeur {res['mondrian']['mean_width']:.2f}, Winkler {res['mondrian']['winkler']:.2f}"
+    )
+    update_metrics(
+        "intervals",
+        "mondrian",
+        {"model": best, **res["mondrian"], "cqr_segment_gap": res["cqr"]["segment_gap"]},
+    )
 
 
 if __name__ == "__main__":
