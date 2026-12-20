@@ -41,7 +41,7 @@ from typing import Any
 import httpx
 from dotenv import load_dotenv
 
-from transmobil.agent.llm import LLMClient, make_llm
+from transmobil.agent.llm import PROVIDERS, LLMClient, OpenAICompatibleClient, make_llm
 from transmobil.agent.loop import FALLBACK, TRIP_TOOLS, Agent, system_prompt
 from transmobil.agent.tools import execute_tool
 from transmobil.api.schemas import ToolCallTrace
@@ -99,7 +99,8 @@ def asks_question(answer: str) -> bool:
 
 
 NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
-CLOCK = re.compile(r"\b(\d{1,2}) ?h ?(\d{2})\b")  # « 07 h 37 », « 19h07 »
+# « 07 h 37 », « 19h07 » ; \s couvre les espaces insécables (U+00A0, U+202F) des LLM.
+CLOCK = re.compile(r"\b(\d{1,2})\s?h\s?(\d{2})\b")
 ISO_TIME = re.compile(r"T(\d{2}):(\d{2})")
 
 
@@ -233,15 +234,21 @@ def evaluate_model(model_spec: str, scenarios: list[dict[str, Any]], llm: LLMCli
     provider, _, model = model_spec.partition(":")
     out = RESULTS_DIR / f"{slug(model_spec)}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
-    done = {r["id"] for r in read_results(out)}
+    done = {r["id"] for r in read_results(out) if not is_rate_limited(r)}
     todo = [s for s in scenarios if s["id"] not in done]
     if not todo:
         return out
     api = make_api(RESULTS_DIR / f"{slug(model_spec)}.db")
+    if llm is None and provider in PROVIDERS:
+        # Quota gratuit par jour : on attend sa recharge (Retry-After, ~14 min) plutôt que d'abandonner.
+        llm = OpenAICompatibleClient(provider, model or None, retries=200, max_wait=900)
     agent = Agent(llm or make_llm(provider, model or None), api, now=lambda: NOW)
     with out.open("a", encoding="utf-8") as f:
         for scenario in todo:
             row = run_scenario(agent, scenario)
+            if is_rate_limited(row):  # quota du fournisseur épuisé : inutile de continuer
+                print(f"[{model_spec}] limite de débit au scénario {scenario['id']} : relance plus tard")
+                break
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
             f.flush()
             status = "ok " if row["success"] else "ÉCHEC"
@@ -251,11 +258,18 @@ def evaluate_model(model_spec: str, scenarios: list[dict[str, Any]], llm: LLMCli
     return out
 
 
+def is_rate_limited(row: dict[str, Any]) -> bool:
+    """Scénario interrompu par la limite de débit (429) : à refaire, pas un échec du modèle."""
+    return "429" in str(row.get("error") or "")
+
+
 def read_results(path: Path) -> list[dict[str, Any]]:
+    """Résultats d'un modèle ; si un scénario a été rejoué, seule sa dernière ligne compte."""
     if not path.exists():
         return []
     with path.open(encoding="utf-8") as f:
-        return [json.loads(line) for line in f if line.strip()]
+        rows = [json.loads(line) for line in f if line.strip()]
+    return list({r["id"]: r for r in rows}.values())
 
 
 def rescore(path: Path, scenarios: list[dict[str, Any]], api: Any) -> None:

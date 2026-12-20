@@ -142,12 +142,12 @@ def to_openai_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-def _retry_delay(response: httpx.Response, attempt: int) -> float:
+def _retry_delay(response: httpx.Response, attempt: int, max_wait: float = MAX_WAIT) -> float:
     """Attente avant de réessayer après un 429 : en-tête Retry-After, sinon 2, 4, 8... s."""
     try:
-        return min(float(response.headers.get("retry-after", "")), MAX_WAIT)
+        return min(float(response.headers.get("retry-after", "")), max_wait)
     except ValueError:
-        return float(min(2 ** (attempt + 1), MAX_WAIT))
+        return float(min(2 ** (attempt + 1), max_wait))
 
 
 class OpenAICompatibleClient:
@@ -160,7 +160,10 @@ class OpenAICompatibleClient:
         api_key: str | None = None,
         timeout: float = 60,
         retries: int = 6,
+        max_wait: float = MAX_WAIT,
     ) -> None:
+        """`retries` et `max_wait` : l'évaluation T23 les augmente pour attendre la recharge
+        du quota gratuit par jour (Groq : 100 requêtes, une de plus toutes les ~14 min)."""
         self.provider = PROVIDERS[provider]
         self.name = provider
         self.model = model or os.environ.get("LLM_MODEL") or self.provider.default_model
@@ -172,6 +175,7 @@ class OpenAICompatibleClient:
         self.api_key = key
         self.timeout = timeout
         self.retries = retries
+        self.max_wait = max_wait
 
     def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> AssistantTurn:
         payload: dict[str, Any] = {
@@ -186,7 +190,7 @@ class OpenAICompatibleClient:
             response = httpx.post(self.provider.url, json=payload, headers=headers, timeout=self.timeout)
             if response.status_code != 429:  # 429 = limite de débit gratuite : on attend et on réessaie
                 break
-            time.sleep(_retry_delay(response, attempt))
+            time.sleep(_retry_delay(response, attempt, self.max_wait))
         if response.status_code in (401, 402, 403):  # erreurs de compte : message clair
             raise RuntimeError(
                 f"clé LLM_API_KEY refusée par {self.name} (HTTP {response.status_code}) : "

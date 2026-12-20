@@ -9,7 +9,9 @@ from transmobil.agent.evaluate import (
     agent_metrics,
     arguments_match,
     hallucinated,
+    is_rate_limited,
     load_scenarios,
+    read_results,
     score,
     summarize,
     write_report,
@@ -139,3 +141,23 @@ def test_agent_metrics_schema_impose() -> None:
     assert out["providers"] == ["groq:openai/gpt-oss-120b", "ollama:qwen2.5:3b"]
     assert out["tool_selection_accuracy"] == {"api_model": 0.9, "ollama_model": 1.0}
     assert set(out) >= {"argument_accuracy", "hallucinated_numbers", "traps_handled"}
+
+
+def test_scenario_rejoue_apres_limite_de_debit(tmp_path: Path) -> None:
+    path = tmp_path / "res.jsonl"
+    path.write_text(
+        '{"id": 1, "error": "HTTPStatusError: 429 Too Many Requests"}\n'
+        '{"id": 2, "error": null}\n'
+        '{"id": 1, "error": null, "success": true}\n',
+        encoding="utf-8",
+    )
+    rows = read_results(path)
+    assert [r["id"] for r in rows] == [1, 2]
+    assert rows[0]["success"] is True
+    assert is_rate_limited({"error": "429 Too Many Requests"})
+    assert not is_rate_limited({"error": None})
+
+
+def test_heures_avec_espaces_insecables() -> None:
+    sources = ["Je pars à 7h30", '{"q50": 7.15, "upper": 13.08}']
+    assert not hallucinated("Arrivée vers 07 h 37, au plus tard 07 h 43.", sources)
