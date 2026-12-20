@@ -15,7 +15,7 @@ calibrate:
 	$(PY) -m transmobil.conformal
 
 experiment:
-	 -m transmobil.conformal.experiment
+	$(PY) -m transmobil.conformal.experiment
 
 evaluate:
 	$(PY) -m transmobil.metrics
