@@ -189,20 +189,18 @@
     }
   },
   "agent": {
-    "providers": [
-      "api_model",
-      "ollama_model"
-    ],
-    "tool_selection_accuracy": {
-      "api_model": 0.0,
-      "ollama_model": 0.0
-    },
-    "argument_accuracy": {
-      "api_model": 0.0,
-      "ollama_model": 0.0
-    },
-    "hallucinated_numbers": 0,
-    "traps_handled": 0
+    "ollama:qwen2.5:3b": {
+      "n_scenarios": 3,
+      "tool_accuracy": 0.667,
+      "argument_accuracy": 0.333,
+      "success_rate": 0.333,
+      "mean_tool_calls": 4.67,
+      "tool_error_rate": 0.5,
+      "mean_seconds": 72.6,
+      "success_by_category": {
+        "trajet": 0.333
+      }
+    }
   },
   "tests": {
     "passed": 105,

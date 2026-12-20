@@ -65,7 +65,7 @@ def api(monkeypatch: pytest.MonkeyPatch) -> httpx.Client:
 
 
 def run(llm: ScriptedLLM, api: httpx.Client, question: str = QUESTION) -> Any:
-    return Agent(llm, api, now=lambda: datetime(2026, 12, 19, 10, 0)).run(question)
+    return Agent(llm, api, now=lambda: datetime(2026, 12, 19, 6, 0)).run(question)
 
 
 def test_dialogue_complet(api: httpx.Client) -> None:
@@ -150,3 +150,16 @@ def test_garde_fou_arrets_pour_compare_routes(api: httpx.Client) -> None:
     result = run(llm, api)
     assert not result.traces[0].ok
     assert "resolve_stop" in llm.seen[1][-1]["content"]
+
+
+def test_date_passee_refusee(api: httpx.Client) -> None:
+    llm = ScriptedLLM(
+        [
+            resolve_both(),
+            call("predict_trip", origin_stop="S032", dest_stop="S002", departure="2026-03-03T08:00:00"),
+            AssistantTurn(text="Cette date est passée, donnez-moi une date future."),
+        ]
+    )
+    result = run(llm, api)
+    assert not result.traces[-1].ok
+    assert "déjà passé" in llm.seen[2][-1]["content"]
