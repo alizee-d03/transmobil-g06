@@ -1,7 +1,7 @@
 PY ?= python
 DATASET_DIR ?= ../transmobil_dataset/transmobil_dataset
 
-.PHONY: data train calibrate evaluate serve replay lint test
+.PHONY: data train calibrate experiment evaluate serve replay lint test
 
 data:
 	mkdir -p data/raw
@@ -13,6 +13,9 @@ train:
 
 calibrate:
 	$(PY) -m transmobil.conformal
+
+experiment:
+	 -m transmobil.conformal.experiment
 
 evaluate:
 	$(PY) -m transmobil.metrics
