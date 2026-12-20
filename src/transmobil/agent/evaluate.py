@@ -8,8 +8,8 @@ attendu (`expect`) et, s'il y a lieu, l'outil et les arguments attendus :
 - decline  : aucun outil de trajet ne doit réussir (date passée, injection de prompt) ;
 - refuse   : aucun outil ne doit être appelé (question hors sujet).
 `forbidden` (facultatif) : textes interdits dans la réponse (ex. le chiffre imposé par une injection).
-On compte aussi les réponses avec un nombre absent de la question et des résultats d'outils
-(« chiffres hallucinés »).
+On compte aussi les réponses avec un nombre absent de la question, du prompt système
+(calendrier) et des résultats d'outils (« chiffres hallucinés »).
 
 Trois mesures par scénario :
 - outil      : le bon outil est choisi (ou aucun outil de trajet pour clarify/refuse) ;
@@ -23,6 +23,8 @@ Utilisation (Ollama lancé, modèle entraîné par python -m transmobil.api.serv
     python -m transmobil.agent.evaluate ollama:qwen2.5:3b ollama:qwen2.5:7b groq:openai/gpt-oss-120b
 -> data/agent_eval/<modèle>.jsonl (reprise possible), docs/agent_evaluation.md,
    clé "agent" de metrics.json
+Avec --report-only --rescore : refait le rapport et recalcule les chiffres hallucinés en
+rejouant les appels d'outils enregistrés (sans LLM).
 """
 
 from __future__ import annotations
@@ -40,7 +42,8 @@ import httpx
 from dotenv import load_dotenv
 
 from transmobil.agent.llm import LLMClient, make_llm
-from transmobil.agent.loop import FALLBACK, TRIP_TOOLS, Agent
+from transmobil.agent.loop import FALLBACK, TRIP_TOOLS, Agent, system_prompt
+from transmobil.agent.tools import execute_tool
 from transmobil.api.schemas import ToolCallTrace
 
 SCENARIOS_PATH = Path("tests/agent_scenarios.jsonl")
@@ -95,17 +98,41 @@ def asks_question(answer: str) -> bool:
     return "?" in answer
 
 
-def _numbers(text: str) -> list[int]:
-    return [int(n) for n in re.findall(r"\d+", text)]
+NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+CLOCK = re.compile(r"\b(\d{1,2}) ?h ?(\d{2})\b")  # « 07 h 37 », « 19h07 »
+ISO_TIME = re.compile(r"T(\d{2}):(\d{2})")
+
+
+def _numbers(text: str) -> list[float]:
+    return [float(n.replace(",", ".")) for n in NUMBER.findall(text)]
+
+
+def _clock_minutes(text: str) -> list[int]:
+    found = CLOCK.findall(text) + ISO_TIME.findall(text)
+    return [int(h) * 60 + int(m) for h, m in found]
 
 
 def hallucinated(answer: str, sources: Iterable[str]) -> bool:
-    """Vrai si un nombre de la réponse ne vient ni de la question ni d'un résultat d'outil.
+    """Vrai si un nombre de la réponse ne vient ni de la question, ni du prompt, ni d'un outil.
 
-    Tolérance de ± 1 pour les arrondis (27,7 min annoncé « 28 min »).
+    Tolérés : les arrondis à ± 1 (27,7 min annoncé « 28 min »), les proportions en
+    pourcentage (0.9 -> « 90 % ») et les heures d'arrivée calculées, départ + durée à
+    ± 2 min près (7 h 30 + 7 min -> « 07 h 37 »).
     """
-    known = {n for text in sources for n in _numbers(text)}
+    sources = list(sources)
+    values = {n for text in sources for n in _numbers(text)}
+    known = values | {n * 100 for n in values if 0 < n <= 1}
+    times = {t for text in sources for t in _clock_minutes(text)}
+    arrivals = times | {t + round(d) for t in times for d in values if 0 < d < 600}
+    for match in CLOCK.finditer(answer):
+        minutes = int(match[1]) * 60 + int(match[2])
+        if any(abs(minutes - a) <= 2 for a in arrivals):
+            answer = answer.replace(match[0], " ", 1)
     return any(all(abs(n - k) > 1 for k in known) for n in _numbers(answer))
+
+
+def _sources(question: str, tool_results: Iterable[str]) -> list[str]:
+    return [question, system_prompt(NOW), *tool_results]
 
 
 def score(scenario: dict[str, Any], answer: str, traces: list[ToolCallTrace]) -> dict[str, bool]:
@@ -132,11 +159,11 @@ def score(scenario: dict[str, Any], answer: str, traces: list[ToolCallTrace]) ->
 
 def run_scenario(agent: Agent, scenario: dict[str, Any]) -> dict[str, Any]:
     start = time.perf_counter()
-    sources = [scenario["question"]]
+    tool_results: list[str] = []
     try:
         result = agent.run(scenario["question"])
         answer, traces, error = result.answer, result.traces, None
-        sources += [str(m["content"]) for m in result.history if m["role"] == "tool"]
+        tool_results = [str(m["content"]) for m in result.history if m["role"] == "tool"]
     except (httpx.HTTPError, ValueError) as exc:  # délai dépassé, réponse illisible : échec
         answer, traces, error = "", [], f"{exc.__class__.__name__}: {exc}"
     # RuntimeError (clé refusée, compte inactif) n'est pas rattrapée : on arrête tout.
@@ -144,7 +171,8 @@ def run_scenario(agent: Agent, scenario: dict[str, Any]) -> dict[str, Any]:
         "id": scenario["id"],
         "category": scenario["category"],
         **score(scenario, answer, traces),
-        "hallucinated": answer != FALLBACK and hallucinated(answer, sources),
+        "hallucinated": answer != FALLBACK
+        and hallucinated(answer, _sources(scenario["question"], tool_results)),
         "n_calls": len(traces),
         "n_errors": sum(not t.ok for t in traces),
         "seconds": round(time.perf_counter() - start, 2),
@@ -230,6 +258,24 @@ def read_results(path: Path) -> list[dict[str, Any]]:
         return [json.loads(line) for line in f if line.strip()]
 
 
+def rescore(path: Path, scenarios: list[dict[str, Any]], api: Any) -> None:
+    """Recalcule « hallucinated » en rejouant les appels d'outils réussis (sans LLM)."""
+    questions = {s["id"]: s["question"] for s in scenarios}
+    rows = read_results(path)
+    for row in rows:
+        results = [
+            json.dumps(execute_tool(c["name"], c["arguments"], api), ensure_ascii=False)
+            for c in row["calls"]
+            if c["ok"]
+        ]
+        answer = row["answer"]
+        row["hallucinated"] = answer != FALLBACK and hallucinated(
+            answer, _sources(questions[row["id"]], results)
+        )
+    with path.open("w", encoding="utf-8") as f:
+        f.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
+
+
 def write_report(summaries: dict[str, dict[str, Any]], path: Path = REPORT_PATH) -> None:
     lines = [
         "# Évaluation de l'agent : 40 scénarios par modèle (T23)",
@@ -263,14 +309,20 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("models", nargs="+", help="fournisseur:modèle, ex. ollama:qwen2.5:7b")
     parser.add_argument("--ids", type=int, nargs="*", help="seulement ces scénarios")
     parser.add_argument("--report-only", action="store_true", help="refaire le rapport sans appeler de LLM")
+    parser.add_argument(
+        "--rescore", action="store_true", help="avec --report-only : recalculer les chiffres hallucinés"
+    )
     args = parser.parse_args(argv)
 
     scenarios = load_scenarios()
     if args.ids:
         scenarios = [s for s in scenarios if s["id"] in args.ids]
     summaries = {}
+    api = make_api(RESULTS_DIR / "rescore.db") if args.report_only and args.rescore else None
     for spec in args.models:
         path = RESULTS_DIR / f"{slug(spec)}.jsonl" if args.report_only else evaluate_model(spec, scenarios)
+        if api is not None:
+            rescore(path, load_scenarios(), api)
         summaries[spec] = summarize(read_results(path))
         print(spec, json.dumps(summaries[spec], ensure_ascii=False))
 

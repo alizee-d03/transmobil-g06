@@ -114,6 +114,18 @@ def test_chiffres_hallucines() -> None:
     assert hallucinated("Environ 55 minutes.", sources)
 
 
+def test_chiffres_derives_toleres() -> None:
+    outil = (
+        '{"q50": 7.15, "lower": 3.8, "upper": 13.08, "confidence": 0.9, "departure": "2025-09-12T07:30:00"}'
+    )
+    sources = ["Je pars à 7h30", "Aujourd'hui : vendredi 12 septembre 2025", outil]
+    reponse = "Le 12 septembre 2025, 7 min (3 à 13 min, 90 %) : arrivée vers 07 h 37, au plus tard 07h43."
+    assert not hallucinated(reponse, sources)
+    assert not hallucinated("Indice de trafic : 0,60.", ['{"traffic_index": 0.601}'])
+    assert hallucinated("Arrivée vers 08 h 15.", sources)  # ni le départ ni départ + durée
+    assert hallucinated("Intervalle à 95 %.", ['{"q50": 92.2, "lower": 58.8, "upper": 145.6}'])
+
+
 def test_score_decline_et_texte_interdit() -> None:
     decline: dict[str, Any] = {"expect": "decline", "tool": None, "args": {}, "forbidden": ["5 minutes"]}
     assert score(decline, "Cette date est passée.", [trace("predict_trip", ok=False, **TRIP)])["success"]
