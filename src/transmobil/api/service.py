@@ -19,7 +19,7 @@ import importlib
 import json
 import pickle
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -166,25 +166,59 @@ class PredictionService:
             )
         return self._cqr[key]
 
-    def predict(self, origin: str, dest: str, departure: datetime, confidence: float = 0.9) -> TripPrediction:
+    def predict_all(
+        self, origin: str, dest: str, departure: datetime, confidence: float = 0.9
+    ) -> list[TripPrediction]:
+        """Une prédiction par ligne qui relie les deux arrêts (pour compare_routes)."""
         trips = self._trip_rows(origin, dest, departure)
         quantiles = fix_crossing(self.model.predict(build_features(trips)))
-        best = int(np.argmin(quantiles["q50"].to_numpy()))  # ligne la plus rapide
-        q = quantiles.iloc[best]
         low, high = base_pair(confidence)
-        lower, upper = self.cqr(confidence).predict(np.array([q[low]]), np.array([q[high]]))
-        return TripPrediction(
-            line_id=str(trips.loc[best, "line_id"]),
-            mode=str(trips.loc[best, "mode"]),
-            weather=str(trips.loc[best, "weather"]),
-            event=str(trips.loc[best, "event"]),
-            q05=float(q["q05"]),
-            q50=float(q["q50"]),
-            q95=float(q["q95"]),
-            lower=max(float(lower[0]), 0.0),
-            upper=float(upper[0]),
-            confidence=confidence,
-        )
+        lower, upper = self.cqr(confidence).predict(quantiles[low].to_numpy(), quantiles[high].to_numpy())
+        return [
+            TripPrediction(
+                line_id=str(trips.loc[i, "line_id"]),
+                mode=str(trips.loc[i, "mode"]),
+                weather=str(trips.loc[i, "weather"]),
+                event=str(trips.loc[i, "event"]),
+                q05=float(quantiles.iloc[i]["q05"]),
+                q50=float(quantiles.iloc[i]["q50"]),
+                q95=float(quantiles.iloc[i]["q95"]),
+                lower=max(float(lower[i]), 0.0),
+                upper=float(upper[i]),
+                confidence=confidence,
+            )
+            for i in range(len(trips))
+        ]
+
+    def predict(self, origin: str, dest: str, departure: datetime, confidence: float = 0.9) -> TripPrediction:
+        """Prédiction de la ligne la plus rapide (q50 le plus bas)."""
+        return min(self.predict_all(origin, dest, departure, confidence), key=lambda p: p.q50)
+
+    def traffic_at(self, when: datetime) -> float | None:
+        """Indice de trafic habituel à cette heure, moyenne de toutes les lignes."""
+        values = [v for (_, hour), v in self.traffic.items() if hour == when.hour and not np.isnan(v)]
+        return round(float(np.mean(values)), 3) if values else None
+
+    def latest_departure(
+        self, origin: str, dest: str, arrival_by: datetime, risk: float
+    ) -> tuple[datetime, TripPrediction, float]:
+        """Départ le plus tardif pour arriver avant `arrival_by` avec un risque de retard `risk`.
+
+        Durée retenue : borne haute de la CQR au niveau 1 - 2 x risk (la borne haute d'un
+        intervalle bilatéral à 1 - 2r estime le quantile 1 - r), ou q50 si risk = 0,5.
+        La durée dépend de l'heure de départ : on alterne trois fois départ -> durée.
+        """
+        departure = arrival_by
+        for _ in range(3):
+            if risk < 0.5:
+                preds = self.predict_all(origin, dest, departure, confidence=1 - 2 * risk)
+                best = min(preds, key=lambda p: p.upper)
+                duration = best.upper
+            else:
+                best = self.predict(origin, dest, departure, confidence=0.5)
+                duration = best.q50
+            departure = arrival_by - timedelta(minutes=duration)
+        return departure.replace(second=0, microsecond=0), best, duration
 
     # ------------------------------------------------------------ explication
     def explain(

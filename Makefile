@@ -1,7 +1,7 @@
 PY ?= python
 DATASET_DIR ?= ../transmobil_dataset/transmobil_dataset
 
-.PHONY: data train calibrate experiment evaluate serve replay lint test
+.PHONY: data train calibrate experiment evaluate serve dashboard replay lint test
 
 data:
 	mkdir -p data/raw
@@ -22,6 +22,9 @@ evaluate:
 
 serve:
 	uvicorn transmobil.api.app:app --reload
+
+dashboard:
+	streamlit run dashboard/streamlit_app.py
 
 replay:
 	$(PY) -m transmobil.api.replay
