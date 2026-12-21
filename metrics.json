@@ -182,30 +182,130 @@
       "cqr_segment_gap": 0.0467
     },
     "aci": {
-      "coverage": 0.0,
-      "mean_width": 0.0,
-      "gamma": 0.0,
-      "rolling_7d_min_coverage": 0.0
+      "model": "lgbm",
+      "coverage": 0.898,
+      "mean_width": 30.0493,
+      "winkler": 51.1248,
+      "rolling_7d_min_coverage": 0.8885,
+      "alpha_t_final": 0.0518,
+      "gamma": 0.001,
+      "scenario": "dérive simulée : L04, L07, L11 x0.8 et plus variables dès le 15 septembre",
+      "by_gamma": {
+        "septembre": {
+          "0.0": {
+            "coverage": 0.8964,
+            "mean_width": 27.7163,
+            "winkler": 47.0396,
+            "rolling_7d_min_coverage": 0.887,
+            "alpha_t_final": 0.1
+          },
+          "0.001": {
+            "coverage": 0.8997,
+            "mean_width": 27.8356,
+            "winkler": 47.0462,
+            "rolling_7d_min_coverage": 0.8952,
+            "alpha_t_final": 0.0928
+          },
+          "0.005": {
+            "coverage": 0.8999,
+            "mean_width": 28.0391,
+            "winkler": 47.0655,
+            "rolling_7d_min_coverage": 0.8971,
+            "alpha_t_final": 0.084
+          },
+          "0.01": {
+            "coverage": 0.8999,
+            "mean_width": 28.2054,
+            "winkler": 47.1114,
+            "rolling_7d_min_coverage": 0.8978,
+            "alpha_t_final": 0.078
+          },
+          "0.05": {
+            "coverage": 0.9,
+            "mean_width": 33.5946,
+            "winkler": 51.6789,
+            "rolling_7d_min_coverage": 0.8991,
+            "alpha_t_final": 0.04
+          }
+        },
+        "derive_simulee": {
+          "0.0": {
+            "coverage": 0.8579,
+            "mean_width": 27.7163,
+            "winkler": 51.7849,
+            "rolling_7d_min_coverage": 0.8209,
+            "alpha_t_final": 0.1
+          },
+          "0.001": {
+            "coverage": 0.898,
+            "mean_width": 30.0493,
+            "winkler": 51.1248,
+            "rolling_7d_min_coverage": 0.8885,
+            "alpha_t_final": 0.0518
+          },
+          "0.005": {
+            "coverage": 0.8996,
+            "mean_width": 30.3564,
+            "winkler": 51.2168,
+            "rolling_7d_min_coverage": 0.8966,
+            "alpha_t_final": 0.049
+          },
+          "0.01": {
+            "coverage": 0.8998,
+            "mean_width": 30.5262,
+            "winkler": 51.398,
+            "rolling_7d_min_coverage": 0.8978,
+            "alpha_t_final": 0.048
+          },
+          "0.05": {
+            "coverage": 0.9,
+            "mean_width": 42.8047,
+            "winkler": 61.851,
+            "rolling_7d_min_coverage": 0.8991,
+            "alpha_t_final": 0.04
+          }
+        }
+      }
     }
   },
   "agent": {
-    "providers": [
-      "api_model",
-      "ollama_model"
-    ],
-    "tool_selection_accuracy": {
-      "api_model": 0.0,
-      "ollama_model": 0.0
-    },
-    "argument_accuracy": {
-      "api_model": 0.0,
-      "ollama_model": 0.0
-    },
-    "hallucinated_numbers": 0,
-    "traps_handled": 0
+    "ollama:qwen2.5:3b": {
+      "n_scenarios": 3,
+      "tool_accuracy": 0.667,
+      "argument_accuracy": 0.333,
+      "success_rate": 0.333,
+      "mean_tool_calls": 4.67,
+      "tool_error_rate": 0.5,
+      "mean_seconds": 72.6,
+      "success_by_category": {
+        "trajet": 0.333
+      }
+    }
   },
   "tests": {
     "passed": 105,
     "total": 105
+  },
+  "experiment_100_draws": {
+    "draws": {
+      "n_draws": 100,
+      "n_cal": 1000,
+      "mean_coverage": 0.8989,
+      "std_coverage": 0.0091,
+      "min_coverage": 0.867,
+      "max_coverage": 0.917,
+      "beta_a": 901,
+      "beta_b": 100,
+      "beta_mean": 0.9001,
+      "beta_std": 0.0095,
+      "ks_pvalue": 0.3394,
+      "figure": "docs/figures/t18_couverture_100_tirages.png"
+    },
+    "mapie": {
+      "coverage_ours": 0.8964,
+      "coverage_mapie": 0.8964,
+      "gap_points": 0.0,
+      "max_bound_diff_min": 0.0
+    }
   }
 }
