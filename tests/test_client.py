@@ -3,6 +3,7 @@
 import io
 import json
 import urllib.error
+from datetime import time
 from pathlib import Path
 from typing import Any
 
@@ -93,9 +94,160 @@ def test_arrets_et_historique(tmp_path: Path) -> None:
     assert len(history) == 4
 
 
+def test_format_francais() -> None:
+    assert client.fr_number(6.7) == "6,7"
+    assert client.fr_percent(0.858) == "85,8 %"
+
+
+def test_niveaux_de_couverture() -> None:
+    assert client.coverage_level(0.91) == "ok"
+    assert client.coverage_level(0.867) == "warn"
+    assert client.coverage_level(0.818) == "alert"
+    assert client.worst_segment({"BRT": 0.818, "Bus": 0.867}) == ("BRT", 0.818)
+    assert client.worst_segment({}) is None
+
+
+def test_libelle_des_facteurs() -> None:
+    assert client.factor_label({"feature": "distance (km)", "value": 1.02}) == "Distance (km) : 1,02"
+    assert client.factor_label({"feature": "ligne", "value": "L08"}) == "Ligne : L08"
+    assert client.factor_label({"feature": "indice de trafic", "value": 3.0}) == "Indice de trafic : 3"
+    assert client.factor_label({"feature": "météo", "value": None}) == "Météo"
+
+
+def test_controles_avant_appel() -> None:
+    assert client.check_trip("S001", "S001", time(8, 0)) == client.MSG_SAME_STOP
+    assert client.check_trip("S032", "S001", time(4, 30)) == client.MSG_NIGHT
+    assert client.check_trip("S032", "S001", time(23, 0)) == client.MSG_NIGHT
+    assert client.check_trip("S032", "S001", time(5, 0)) is None
+    assert client.check_trip("S032", "S001", time(22, 55)) is None
+
+
+def test_heures_proposees_toutes_valables() -> None:
+    assert client.SERVICE_HOURS[0] == 5 and client.SERVICE_HOURS[-1] == 22
+    for h in client.SERVICE_HOURS:
+        for m in client.MINUTES:
+            assert client.check_trip("S032", "S001", time(h, m)) is None
+
+
+def test_messages_d_erreur_simples() -> None:
+    golf, place = "Golf Sud (Golf Sud) — S036", "Place de l'Indépendance (Plateau) — S001"
+    assert client.stop_name(golf) == "Golf Sud"
+    assert (
+        client.error_message(404, "aucune ligne ne relie S036 et S001", golf, place)
+        == "Aucun bus ne va directement de Golf Sud à Place de l'Indépendance."
+    )
+    assert client.error_message(0, "injoignable", golf, place) == client.MSG_DOWN
+    assert client.error_message(503, "modèle non chargé", golf, place) == client.MSG_DOWN
+    assert "n'a pas pu aboutir" in client.error_message(422, "saisie invalide", golf, place)
+
+
+def test_avertissement_par_mode() -> None:
+    cov = {"brt": 0.818, "bus": 0.867}
+    assert client.mode_warning("brt", cov) == (
+        "Attention : en ce moment, les durées du BRT sont moins sûres que d'habitude. Partez un peu plus tôt."
+    )
+    assert client.mode_warning("bus", cov) is None
+    assert client.mode_warning("minibus", cov) is None
+
+
+FACTORS = [
+    {"feature": "distance (km)", "value": 13.28, "contribution_min": 34.1},
+    {"feature": "nombre d'arrêts", "value": 13.0, "contribution_min": 13.0},
+    {"feature": "indice de trafic", "value": 0.2, "contribution_min": -5.0},
+    {"feature": "mode", "value": "bus", "contribution_min": 2.4},
+    {"feature": "ligne", "value": "L08", "contribution_min": 0.5},
+]
+
+
+def test_libelles_simples() -> None:
+    assert [client.plain_label(f) for f in FACTORS] == [
+        "Trajet long (13 km)",
+        "Beaucoup d'arrêts (13)",
+        "Peu de circulation",
+        "Trajet en bus (plus lent en moyenne)",
+        "Ligne L08 plus lente que la moyenne",
+    ]
+    assert (
+        client.plain_label({"feature": "météo", "value": "forte_pluie", "contribution_min": 3})
+        == "Forte pluie"
+    )
+    assert client.minutes_text(-5.0) == "−5,0 min"
+
+
+def test_resume_des_facteurs() -> None:
+    longer, shorter = client.factor_summary(FACTORS)
+    assert (
+        longer
+        == "Ce qui rallonge le trajet : trajet long (13 km) → +34,1 min ; beaucoup d'arrêts (13) → +13,0 min."
+    )
+    assert shorter == "Ce qui le raccourcit : peu de circulation → −5,0 min."
+    assert client.factor_summary(FACTORS[:1]) == (
+        "Ce qui rallonge le trajet : trajet long (13 km) → +34,1 min.",
+        None,
+    )
+
+
 def test_phrase_intervalle() -> None:
     pred = {"line_id": "L08", "mode": "bus", "q50": 6.7, "lower": 3.5, "upper": 11.8, "confidence": 0.9}
     assert (
         client.interval_sentence(pred)
         == "Ligne L08 (bus) : environ 7 min, entre 4 et 12 min dans 90% des cas."
     )
+
+
+def test_filtre_et_plan_de_ligne(tmp_path: Path) -> None:
+    lines_csv = tmp_path / "lines.csv"
+    pd.DataFrame(
+        {
+            "line_id": ["L01", "L02"],
+            "stop_sequence": ["S001 > S002 > S003 > S004", "S005 > S003 > S006"],
+        }
+    ).to_csv(lines_csv, index=False)
+    lines = client.load_lines(lines_csv)
+    assert client.reachable_stops("S003", lines) == {"S001", "S002", "S004", "S005", "S006"}
+    assert client.reachable_stops("S001", lines) == {"S002", "S003", "S004"}
+    assert client.trip_stops(lines["L01"], "S001", "S003") == ["S001", "S002", "S003"]
+    assert client.trip_stops(lines["L01"], "S004", "S002") == ["S004", "S003", "S002"]  # sens inverse
+
+
+def test_noms_des_arrets(tmp_path: Path) -> None:
+    stops = tmp_path / "stops.csv"
+    pd.DataFrame({"stop_id": ["S001"], "stop_name": ["Place"], "commune": ["Plateau"]}).to_csv(
+        stops, index=False
+    )
+    assert client.stop_names(stops) == {"S001": ("Place", "Plateau")}
+
+
+def test_resume_garde_une_raison_de_chaque_couleur() -> None:
+    factors = [
+        {"feature": "ligne", "value": "L09", "contribution_min": 2.8},
+        {"feature": "indice de trafic", "value": 0.7, "contribution_min": 2.8},
+        {"feature": "mode", "value": "bus", "contribution_min": 2.0},
+        {"feature": "nombre d'arrêts", "value": 3.0, "contribution_min": -1.8},
+        {"feature": "distance (km)", "value": 3.1, "contribution_min": -1.0},
+    ]
+    longer, shorter = client.factor_summary(factors)
+    assert longer == (
+        "Ce qui rallonge le trajet : ligne L09 plus lente que la moyenne → +2,8 min ; "
+        "beaucoup de circulation → +2,8 min."
+    )
+    assert shorter == "Ce qui le raccourcit : peu d'arrêts (3) → −1,8 min."
+
+
+def test_phrase_d_alerte() -> None:
+    assert client.alert_message("Bus", 0.78) == (
+        "Alerte bus : cette semaine, seuls 78 trajets sur 100 "
+        "sont arrivés dans l'intervalle annoncé (objectif : 90)."
+    )
+    assert client.alert_message("BRT", 0.821).startswith("Alerte BRT : cette semaine, seuls 82 trajets")
+    assert client.alert_message("Global", 0.814).startswith("Alerte : cette semaine, seuls 81 trajets")
+
+
+def test_dates_de_la_semaine() -> None:
+    sept = pd.DataFrame({"date": pd.to_datetime(["2025-09-01", "2025-09-30"])})
+    assert client.week_label(sept) == "Semaine du 24 au 30 septembre 2025"
+    sept_start = pd.DataFrame({"date": pd.to_datetime(["2025-09-03"])})
+    assert client.week_label(sept_start) == "Semaine du 28 août au 3 septembre 2025"
+    new_year = pd.DataFrame({"date": pd.to_datetime(["2026-01-02"])})
+    assert client.week_label(new_year) == "Semaine du 27 décembre 2025 au 2 janvier 2026"
+    assert client.week_label(None) is None
