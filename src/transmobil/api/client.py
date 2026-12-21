@@ -18,7 +18,8 @@ from typing import Any
 
 import pandas as pd
 
-API_URL = os.environ.get("TRANSMOBIL_API", "http://localhost:8000")
+# Même variable que les pages d'Alizée (API_URL) ; TRANSMOBIL_API reste acceptée.
+API_URL = os.environ.get("TRANSMOBIL_API") or os.environ.get("API_URL", "http://localhost:8000")
 REPLAY_PATH = Path("data/replay/replay.csv")
 STOPS_PATH = Path("data/raw/stops.csv")
 TARGET = 0.90
@@ -103,6 +104,13 @@ def reachable_stops(origin: str, lines: dict[str, list[str]]) -> set[str]:
             found.update(stops)
     found.discard(origin)
     return found
+
+
+def stops_between_text(path: list[str]) -> str:
+    """« aucun arrêt », « 1 arrêt », « 5 arrêts » entre le départ et l'arrivée."""
+    n = max(len(path) - 2, 0)
+    count = "aucun arrêt" if n == 0 else f"{n} arrêt" + ("s" if n > 1 else "")
+    return f"{count} entre le départ et l'arrivée"
 
 
 def trip_stops(line: list[str], origin: str, dest: str) -> list[str]:

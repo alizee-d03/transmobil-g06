@@ -251,3 +251,9 @@ def test_dates_de_la_semaine() -> None:
     new_year = pd.DataFrame({"date": pd.to_datetime(["2026-01-02"])})
     assert client.week_label(new_year) == "Semaine du 27 décembre 2025 au 2 janvier 2026"
     assert client.week_label(None) is None
+
+
+def test_nombre_d_arrets_intermediaires() -> None:
+    assert client.stops_between_text(["S1", "S2"]) == "aucun arrêt entre le départ et l'arrivée"
+    assert client.stops_between_text(["S1", "S2", "S3"]) == "1 arrêt entre le départ et l'arrivée"
+    assert client.stops_between_text(["S1", "S2", "S3", "S4"]) == "2 arrêts entre le départ et l'arrivée"
