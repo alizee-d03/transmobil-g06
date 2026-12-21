@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 import httpx
 import pytest
 
-from transmobil.agent.llm import MistralClient, OllamaClient, make_llm, to_mistral_messages
+from transmobil.agent.llm import OllamaClient, OpenAICompatibleClient, make_llm, to_openai_messages
 
 
 def fake_post(status: int, body: dict[str, Any]) -> Any:
@@ -19,7 +20,10 @@ def fake_post(status: int, body: dict[str, Any]) -> Any:
 
 def test_make_llm_choisit_le_fournisseur(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LLM_API_KEY", "test")
-    assert isinstance(make_llm("mistral"), MistralClient)
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+    groq = make_llm("groq")
+    assert isinstance(groq, OpenAICompatibleClient) and groq.model == "openai/gpt-oss-120b"
+    assert isinstance(make_llm("mistral"), OpenAICompatibleClient)
     assert isinstance(make_llm("Ollama"), OllamaClient)
     with pytest.raises(ValueError):
         make_llm("inconnu")
@@ -27,8 +31,22 @@ def test_make_llm_choisit_le_fournisseur(monkeypatch: pytest.MonkeyPatch) -> Non
 
 def test_cle_manquante(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("LLM_API_KEY", raising=False)
-    with pytest.raises(RuntimeError, match="LLM_API_KEY"):
-        MistralClient()
+    with pytest.raises(RuntimeError, match="console.groq.com"):
+        OpenAICompatibleClient()
+
+
+def test_limite_de_debit_attend_puis_reessaie(monkeypatch: pytest.MonkeyPatch) -> None:
+    ok = {"choices": [{"message": {"content": "Bonjour"}}]}
+    request = httpx.Request("POST", "http://test")
+    responses = [
+        httpx.Response(429, headers={"retry-after": "0.5"}, request=request),
+        httpx.Response(200, json=ok, request=request),
+    ]
+    waits: list[float] = []
+    monkeypatch.setattr(httpx, "post", lambda url, **kw: responses.pop(0))
+    monkeypatch.setattr(time, "sleep", waits.append)
+    turn = OpenAICompatibleClient(api_key="test").chat([{"role": "user", "content": "x"}], [])
+    assert turn.text == "Bonjour" and waits == [0.5]
 
 
 def test_identifiants_des_appels_d_outils() -> None:
@@ -45,7 +63,7 @@ def test_identifiants_des_appels_d_outils() -> None:
         {"role": "tool", "tool_name": "resolve_stop", "content": "{}"},
         {"role": "tool", "tool_name": "resolve_stop", "content": "{}"},
     ]
-    out = to_mistral_messages(messages)
+    out = to_openai_messages(messages)
     ids = [c["id"] for c in out[1]["tool_calls"]]
     assert [m["tool_call_id"] for m in out[2:]] == ids
     assert all(len(i) == 9 and i.isalnum() for i in ids)
@@ -56,14 +74,14 @@ def test_reponse_avec_appel_d_outil(monkeypatch: pytest.MonkeyPatch) -> None:
     call = {"function": {"name": "resolve_stop", "arguments": '{"query": "Petersen"}'}}
     body = {"choices": [{"message": {"content": None, "tool_calls": [call]}}]}
     monkeypatch.setattr(httpx, "post", fake_post(200, body))
-    turn = MistralClient(api_key="test").chat([{"role": "user", "content": "x"}], [])
+    turn = OpenAICompatibleClient(api_key="test").chat([{"role": "user", "content": "x"}], [])
     assert turn.text == ""
     assert turn.tool_calls[0].name == "resolve_stop"
     assert turn.tool_calls[0].arguments == {"query": "Petersen"}
 
 
-@pytest.mark.parametrize(("status", "expected"), [(401, "refusée"), (402, "Experiment")])
+@pytest.mark.parametrize(("status", "expected"), [(401, "refusée"), (403, "console.groq.com")])
 def test_erreurs_de_compte_lisibles(monkeypatch: pytest.MonkeyPatch, status: int, expected: str) -> None:
     monkeypatch.setattr(httpx, "post", fake_post(status, {"message": "erreur"}))
     with pytest.raises(RuntimeError, match=expected):
-        MistralClient(api_key="test").chat([{"role": "user", "content": "x"}], [])
+        OpenAICompatibleClient(api_key="test").chat([{"role": "user", "content": "x"}], [])
