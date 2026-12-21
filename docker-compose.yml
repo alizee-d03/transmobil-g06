@@ -1,2 +1,48 @@
-# À compléter en S4 (T24) : services api + dashboard, lancement complet sans GPU.
-services: {}
+# Lancement complet sans GPU (T24) : docker compose up
+#   - api       : http://localhost:8000/docs
+#   - dashboard : http://localhost:8501
+# Prérequis : les données brutes dans ./data/raw/ (non versionnées).
+# Au premier démarrage, l'API prépare le modèle (découpage, LightGBM avec les paramètres
+# Optuna journalisés, correction du croisement, service) : compter quelques minutes.
+services:
+  api:
+    build: .
+    command: >
+      sh -c "test -f models/service.pkl ||
+             (python -m transmobil.data.split &&
+              python -m transmobil.quantile.lgbm --skip-tuning &&
+              python -m transmobil.quantile.crossing &&
+              python -m transmobil.api.service) &&
+             uvicorn transmobil.api.app:app --host 0.0.0.0 --port 8000"
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data          # données brutes (lecture) + base SQLite et fichiers produits
+      - models:/app/models        # modèle préparé dans le conteneur (Python 3.11)
+    environment:
+      - TRANSMOBIL_DB=data/transmobil.db
+    env_file:
+      - path: .env
+        required: false           # clés du fournisseur LLM pour /chat (jamais dans Git)
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 40
+      start_period: 30s
+
+  dashboard:
+    build: .
+    command: streamlit run dashboard/app.py --server.address 0.0.0.0 --server.port 8501
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - TRANSMOBIL_API=http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  models:

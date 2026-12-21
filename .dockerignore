@@ -1,0 +1,15 @@
+# Rien de lourd ni de secret dans l'image : les données arrivent par un volume.
+.git
+.github
+data
+models
+.venv
+venv
+**/__pycache__
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.coverage
+*.egg-info
+.env
+notebooks
