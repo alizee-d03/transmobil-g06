@@ -711,11 +711,13 @@ alerte permanente. Deux raisons :
 
 1. **l'ACI n'était pas branchée** dans l'application servie : `/feedback` enregistrait les retours, mais
    $\alpha$ restait fixé à 0,10 ;
-2. **l'API prédit avec moins d'information que la calibration.** La CQR a été calibrée sur août avec le
-   vrai `traffic_index` de chaque trajet et sa vraie ligne. En service, l'API ne connaît que les arrêts
-   et l'heure : elle prend le trafic moyen de la ligne à cette heure et la ligne la plus rapide entre
-   les deux arrêts. Les erreurs du modèle en service sont donc plus grandes qu'en calibration : les
-   scores ne sont plus échangeables, et la garantie ne tient plus.
+2. **l'API prédit avec moins d'information que la calibration.** En service, l'API ne connaît que les
+   arrêts et l'heure : elle prend le trafic moyen de la ligne à cette heure, la distance habituelle et
+   la ligne la plus rapide entre les deux arrêts. La calibration de l'API reproduit déjà le trafic moyen
+   (`api_calibration_set`, T24 : les prédictions d'août sont refaites avec le trafic moyen par
+   ligne × heure), mais chaque trajet d'août y garde sa vraie ligne. Les erreurs du modèle restent donc
+   un peu plus grandes en service qu'en calibration : les scores ne sont plus tout à fait
+   échangeables, et la garantie ne tient plus.
 
 C'est exactement le cas que l'ACI sait traiter. Nous l'avons branchée (`ACI_GAMMA = 0,001`) : quand la
 requête ne précise pas de niveau, `/predict` utilise $1 - \alpha_t$, et `/feedback` met à jour
@@ -731,10 +733,12 @@ L'alerte reste pourtant allumée presque tout le mois : elle se déclenche dès 
 particulier : comme le bus est sur-couvert en deuxième quinzaine (0,90 à 0,94), la moyenne atteint 90 %
 sans que le BRT soit rattrapé. Une ACI par segment (un $\alpha_t$ par mode, dans l'esprit de Mondrian) réglerait ce point.
 
-La bonne correction de fond serait de **calibrer avec l'information disponible en service** : refaire
-les prédictions d'août avec le trafic moyen par ligne × heure, et calculer les scores de la CQR sur
-ces prédictions. La garantie redeviendrait valide dès le départ, et l'ACI ne servirait plus qu'à la
-dérive. Nous n'avons pas eu le temps de le faire (section 7).
+La correction de fond est de **calibrer avec l'information disponible en service**. Elle est faite en
+partie : la CQR de l'API est calibrée sur des prédictions d'août refaites avec le trafic moyen par
+ligne × heure (T24), ce qui avait fait passer la couverture de septembre de 0,872 à 0,898 hors ligne.
+Il reste à reproduire aussi le choix de la ligne la plus rapide : la garantie redeviendrait alors
+valide dès le départ, et l'ACI ne servirait plus qu'à la dérive. Nous n'avons pas eu le temps de le
+faire (section 7).
 
 ## Docker (EF4.4, T24)
 
@@ -761,9 +765,9 @@ l'intervalle CQR de LightGBM calibré sur août.
 - **Dérive simulée.** Faute de durées réelles sur octobre à décembre, la dérive est simulée et $\gamma$
   est choisi sur cette simulation. Si la vraie dérive est plus brutale, $\gamma = 0\text{,}005$ serait plus
   prudent.
-- **Écart entre calibration et service.** Le rejeu montre que l'API prédit avec moins d'information que
-  la calibration (section 6.5). Il faudrait calibrer sur des prédictions faites dans les conditions du
-  service.
+- **Écart entre calibration et service.** La calibration de l'API utilise déjà le trafic moyen, comme
+  le service (section 6.5), mais pas le choix de la ligne la plus rapide : il resterait à calibrer sur
+  des prédictions faites exactement comme en service.
 - **Agent dépendant du modèle.** Le modèle API est excellent sur nos scénarios ; le petit modèle local
   a besoin des garde-fous et reste fragile sur les arguments. Il reste des chiffres hallucinés glissés
   dans des réponses par ailleurs fondées sur un outil. La latence sur CPU est incompatible avec un usage
