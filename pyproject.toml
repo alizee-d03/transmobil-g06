@@ -23,6 +23,7 @@ dependencies = [
     "pyyaml",
     "python-dotenv",
     "quantile-forest",
+    "streamlit",
 ]
 
 [project.optional-dependencies]
