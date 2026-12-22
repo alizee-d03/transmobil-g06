@@ -31,6 +31,11 @@ if code != 200:
     st.warning(
         client.MSG_DOWN if code == 0 or code >= 500 else f"Couverture indisponible ({cov.get('detail')})"
     )
+elif cov["coverage"] is None and segment != "tous":  # ex. aucune forte pluie cette semaine
+    st.info(
+        f"Aucun trajet « {client.SEGMENT_NAMES[segment]} » sur les 7 derniers jours : "
+        "pas de couverture à afficher pour ce segment cette semaine."
+    )
 elif cov["coverage"] is None:
     st.info("Pas encore de retour réel. Lancez le script de rejeu : python -m transmobil.api.replay")
 else:
