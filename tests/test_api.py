@@ -8,10 +8,11 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from transmobil.api.app import create_app
+from transmobil.api.app import aci_confidence, create_app
 from transmobil.api.db import Database
 from transmobil.api.schemas import ChatRequest, ChatResponse
 from transmobil.api.service import PredictionService, TripPrediction, UnknownRouteError
+from transmobil.conformal.aci import aci_updater
 
 
 class FakeService(PredictionService):
@@ -93,6 +94,26 @@ def test_feedback_et_coverage(client: TestClient) -> None:
     assert cov["alert"] is True  # 75 % < 85 %
     assert client.get("/coverage", params={"segment": "brt"}).json()["n_feedbacks"] == 0
     assert client.get("/coverage", params={"segment": "L05"}).json()["n_feedbacks"] == 4
+
+
+def test_aci_branchee_sur_feedback(tmp_path: Path) -> None:
+    app = create_app(
+        service=FakeService(), database=Database(tmp_path / "t.db"), alpha_updater=aci_updater(0.01)
+    )
+    sans_niveau = {k: v for k, v in PAYLOAD.items() if k != "confidence"}
+    with TestClient(app) as c:
+        assert c.post("/predict", json=sans_niveau).json()["confidence"] == 0.9  # alpha_0 = 0,10
+        trip_id = c.post("/predict", json=PAYLOAD).json()["trip_id"]
+        alpha = c.post("/feedback", json={"trip_id": trip_id, "actual_duration_min": 55.0}).json()["alpha_t"]
+        assert alpha == pytest.approx(0.10 + 0.01 * (0.10 - 1))  # raté : alpha baisse
+        assert c.post("/predict", json=sans_niveau).json()["confidence"] == aci_confidence(alpha) == 0.909
+        assert c.post("/predict", json=PAYLOAD).json()["confidence"] == 0.9  # niveau demandé : respecté
+
+
+def test_aci_confidence_bornee() -> None:
+    assert aci_confidence(0.10) == 0.9
+    assert aci_confidence(-0.2) == 0.99
+    assert aci_confidence(0.7) == 0.5
 
 
 def test_feedback_trajet_inconnu(client: TestClient) -> None:

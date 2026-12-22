@@ -109,7 +109,8 @@ def execute_tool(name: str, arguments: dict[str, Any], api: httpx.Client) -> dic
         if isinstance(args, ResolveStopInput):
             result: dict[str, Any] = resolve_stop(args.query, load_stops())
         else:
-            payload = args.model_dump(mode="json")
+            # Valeurs par défaut non envoyées : sans niveau demandé, l'API applique celui de l'ACI.
+            payload = args.model_dump(mode="json", exclude_unset=True)
             stop_ids = [payload[key] for key in ("origin_stop", "dest_stop") if key in payload]
             unknown = unknown_stops(*stop_ids)
             if unknown:

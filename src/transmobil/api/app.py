@@ -53,15 +53,22 @@ from transmobil.api.schemas import (
     PredictResponse,
 )
 from transmobil.api.service import METHOD, PredictionService, UnknownRouteError, load_service
+from transmobil.conformal.aci import aci_updater
 
 ChatHandler = Callable[[ChatRequest], ChatResponse]
 # Mise à jour d'alpha après chaque retour (covered, alpha courant) -> nouvel alpha.
-# Par défaut alpha reste fixe ; l'ACI de la partie B (T17) se branche ici.
+# Par défaut alpha reste fixe ; l'application servie branche l'ACI de T17 (voir en bas).
 AlphaUpdater = Callable[[bool, float], float]
+ACI_GAMMA = 0.001  # gamma retenu en T17 (metrics.json, intervals.aci.gamma)
 
 
 def _keep_alpha(covered: bool, alpha: float) -> float:
     return alpha
+
+
+def aci_confidence(alpha: float) -> float:
+    """Niveau 1 - alpha_t de l'ACI, borné aux niveaux acceptés par /predict (0,5 à 0,99)."""
+    return round(min(max(1 - alpha, 0.5), 0.99), 3)
 
 
 def create_app(
@@ -91,8 +98,11 @@ def create_app(
     @app.post("/predict", response_model=PredictResponse, summary="Prédire la durée d'un trajet")
     def predict(body: PredictRequest) -> PredictResponse:
         svc = get_service()
+        # Niveau non précisé : celui de l'ACI (1 - alpha_t), qui suit les retours de /feedback.
+        explicit = "confidence" in body.model_fields_set
+        confidence = body.confidence if explicit else aci_confidence(app.state.alpha)
         try:
-            pred = svc.predict(body.origin_stop, body.dest_stop, body.departure, body.confidence)
+            pred = svc.predict(body.origin_stop, body.dest_stop, body.departure, confidence)
         except UnknownRouteError as exc:
             raise HTTPException(404, str(exc)) from exc
         db: Database = app.state.db
@@ -250,4 +260,4 @@ def create_app(
     return app
 
 
-app = create_app(chat_handler=lazy_chat_handler())
+app = create_app(chat_handler=lazy_chat_handler(), alpha_updater=aci_updater(ACI_GAMMA))

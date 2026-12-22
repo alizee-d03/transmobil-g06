@@ -1,7 +1,8 @@
 """Script de rejeu (EF4.4, tâche T24).
 
 Injecte un flux de trajets jour par jour dans l'API : pour chaque trajet, POST /predict
-(arrêts + heure de départ) puis POST /feedback (durée réelle). Après chaque jour, lit
+(arrêts + heure de départ, sans niveau : l'API applique 1 - alpha_t de l'ACI)
+puis POST /feedback (durée réelle). Après chaque jour, lit
 GET /coverage (fenêtre glissante de 7 jours) et note la couverture, l'alerte et alpha.
 On voit ainsi l'intervalle tenir (ou non) ses 90 % au fil des jours, et l'effet de l'ACI
 dès qu'elle est branchée sur /feedback (partie B, T17).
@@ -31,7 +32,6 @@ from transmobil.data.ingestion import load_trips
 
 DEFAULT_API = "http://localhost:8000"
 OUTPUT = Path("data/replay/replay.csv")
-CONFIDENCE = 0.9
 
 Post = Callable[[str, dict[str, Any]], dict[str, Any]]
 Get = Callable[[str, dict[str, Any]], dict[str, Any]]
@@ -78,7 +78,6 @@ def replay(trips: pd.DataFrame, post: Post, get: Get, window_days: int = 7) -> p
                     "origin_stop": trip.origin_stop,
                     "dest_stop": trip.dest_stop,
                     "departure": pd.Timestamp(trip.departure_ts).isoformat(),
-                    "confidence": CONFIDENCE,
                 },
             )
             fb = post(
