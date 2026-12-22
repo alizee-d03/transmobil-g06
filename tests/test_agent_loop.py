@@ -134,6 +134,18 @@ def test_chiffres_de_la_question_acceptes() -> None:
     assert invented_numbers("Arrivée vers 8h00.", QUESTION)
 
 
+def test_arret_ambigu_question_a_l_usager(api: httpx.Client) -> None:
+    # Les numéros des arrêts candidats viennent de resolve_stop : ce ne sont pas des chiffres inventés.
+    llm = ScriptedLLM(
+        [
+            call("resolve_stop", query="Parcelles"),
+            AssistantTurn(text="Parlez-vous de Parcelles U17 ou de Parcelles U26 ?"),
+        ]
+    )
+    result = run(llm, api, "Je pars de Parcelles à 8h pour Gare Petersen, combien de temps ?")
+    assert result.answer.startswith("Parlez-vous")
+
+
 def test_reponse_vide_puis_abandon(api: httpx.Client) -> None:
     llm = ScriptedLLM([AssistantTurn(text="") for _ in range(3)])
     result = Agent(llm, api, max_steps=3).run("bonjour")

@@ -147,9 +147,10 @@ class StopMemory:
         return {**arguments, "origin_stop": origin, "dest_stop": dest}
 
 
-def invented_numbers(answer: str, question: str) -> bool:
-    """Vrai si la réponse contient un nombre qui n'apparaît pas dans la question."""
-    return bool(set(re.findall(r"\d+", answer)) - set(re.findall(r"\d+", question)))
+def invented_numbers(answer: str, source: str) -> bool:
+    """Vrai si la réponse contient un nombre qui n'apparaît pas dans `source`
+    (la question et les résultats d'outils : noms d'arrêts comme « Parcelles U26 »)."""
+    return bool(set(re.findall(r"\d+", answer)) - set(re.findall(r"\d+", source)))
 
 
 class Agent:
@@ -211,7 +212,9 @@ class Agent:
                     messages.append({"role": "user", "content": EMPTY_ANSWER_NUDGE})
                     continue
                 predicted = any(t.name in NUMERIC_TOOLS and t.ok for t in traces)
-                if not predicted and invented_numbers(turn.text, message):
+                # Sans ce contexte, « Parcelles U17 ou U26 ? » était refusé jusqu'à l'abandon (T23).
+                source = " ".join([message, *(m["content"] for m in messages if m["role"] == "tool")])
+                if not predicted and invented_numbers(turn.text, source):
                     messages.append({"role": "assistant", "content": turn.text})
                     messages.append({"role": "user", "content": INVENTED_NUMBER_NUDGE})
                     continue
