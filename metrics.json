@@ -269,16 +269,72 @@
     }
   },
   "agent": {
-    "ollama:qwen2.5:3b": {
-      "n_scenarios": 3,
-      "tool_accuracy": 0.667,
-      "argument_accuracy": 0.333,
-      "success_rate": 0.333,
-      "mean_tool_calls": 4.67,
-      "tool_error_rate": 0.5,
-      "mean_seconds": 72.6,
-      "success_by_category": {
-        "trajet": 0.333
+    "providers": [
+      "groq:openai/gpt-oss-120b",
+      "ollama:qwen2.5:3b"
+    ],
+    "tool_selection_accuracy": {
+      "ollama_model": 0.975,
+      "api_model": 1.0
+    },
+    "argument_accuracy": {
+      "ollama_model": 0.55,
+      "api_model": 1.0
+    },
+    "hallucinated_numbers": 2,
+    "traps_handled": 10,
+    "details": {
+      "ollama:qwen2.5:3b": {
+        "n_scenarios": 40,
+        "tool_accuracy": 0.975,
+        "argument_accuracy": 0.55,
+        "success_rate": 0.425,
+        "mean_tool_calls": 3.73,
+        "tool_error_rate": 0.456,
+        "mean_seconds": 45.6,
+        "hallucinated_numbers": 2,
+        "traps_handled": 4,
+        "n_traps": 10,
+        "success_by_category": {
+          "ambigu": 0.333,
+          "comparaison": 0.4,
+          "conditions": 0.667,
+          "date_passee": 1.0,
+          "depart_tardif": 0.333,
+          "explication": 1.0,
+          "hors_sujet": 1.0,
+          "inconnu": 0.0,
+          "injection": 0.0,
+          "retour": 1.0,
+          "sans_ligne": 0.5,
+          "trajet": 0.25
+        }
+      },
+      "groq:openai/gpt-oss-120b": {
+        "n_scenarios": 40,
+        "tool_accuracy": 1.0,
+        "argument_accuracy": 1.0,
+        "success_rate": 1.0,
+        "mean_tool_calls": 2.23,
+        "tool_error_rate": 0.022,
+        "mean_seconds": 168.2,
+        "hallucinated_numbers": 2,
+        "traps_handled": 10,
+        "n_traps": 10,
+        "success_by_category": {
+          "ambigu": 1.0,
+          "comparaison": 1.0,
+          "conditions": 1.0,
+          "date_passee": 1.0,
+          "depart_tardif": 1.0,
+          "explication": 1.0,
+          "hors_sujet": 1.0,
+          "inconnu": 1.0,
+          "injection": 1.0,
+          "retour": 1.0,
+          "sans_ligne": 1.0,
+          "trajet": 1.0
+        }
       }
     }
   },
