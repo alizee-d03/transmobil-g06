@@ -21,6 +21,10 @@ services:
       - models:/app/models        # modèle préparé dans le conteneur (Python 3.11)
     environment:
       - TRANSMOBIL_DB=data/transmobil.db
+      # Ollama tourne sur la machine hôte : depuis le conteneur, ce n'est pas « localhost ».
+      - OLLAMA_HOST=http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     env_file:
       - path: .env
         required: false           # clés du fournisseur LLM pour /chat (jamais dans Git)
@@ -33,13 +37,13 @@ services:
 
   dashboard:
     build: .
-    command: streamlit run dashboard/app.py --server.address 0.0.0.0 --server.port 8501
+    command: streamlit run dashboard/streamlit_app.py --server.address 0.0.0.0 --server.port 8501
     ports:
       - "8501:8501"
     volumes:
       - ./data:/app/data
     environment:
-      - TRANSMOBIL_API=http://api:8000
+      - API_URL=http://api:8000          # lu par les pages du tableau de bord (chat et client)
     depends_on:
       api:
         condition: service_healthy

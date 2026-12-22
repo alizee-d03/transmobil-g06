@@ -11,9 +11,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 # Dépendances d'abord (couche mise en cache), puis le code.
 COPY pyproject.toml README.md ./
 COPY src ./src
-RUN pip install --no-cache-dir .
+# [dev] : httpx (agent, /chat) et pandera (validation des données) ; [dashboard] : streamlit.
+RUN pip install --no-cache-dir ".[dev,dashboard]"
 
 COPY config ./config
 COPY dashboard ./dashboard
+COPY .streamlit ./.streamlit
 
 EXPOSE 8000 8501
