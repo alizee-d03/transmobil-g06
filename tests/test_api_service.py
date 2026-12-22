@@ -10,7 +10,14 @@ import pandas as pd
 import pytest
 
 from transmobil.api.db import Database
-from transmobil.api.service import PredictionService, UnknownRouteError, _display, base_pair, load_service
+from transmobil.api.service import (
+    PredictionService,
+    UnknownRouteError,
+    _display,
+    api_calibration_set,
+    base_pair,
+    load_service,
+)
 from transmobil.data.features import build_features
 from transmobil.quantile.crossing import fix_crossing
 from transmobil.quantile.lgbm import LGBMQuantileModel
@@ -179,3 +186,14 @@ def test_valeurs_lisibles() -> None:
     assert _display("traffic_index", float("nan")) is None
     assert _display("weather", "forte_pluie") == "forte_pluie"
     assert _display("distance_km", 7.4567) == 7.457
+
+
+def test_calibration_dans_les_conditions_de_l_api(service: PredictionService) -> None:
+    """Le trafic réel est remplacé par le trafic habituel, comme dans l'API."""
+    trips = make_trips(300, 4)
+    minutes = np.random.default_rng(4).integers(0, 30 * 24 * 60, len(trips))
+    trips["departure_ts"] = pd.Timestamp("2025-08-01 05:00") + pd.to_timedelta(minutes, unit="min")  # août
+    calib = api_calibration_set(service.model, trips, traffic={("L01", h): 0.5 for h in range(24)})
+    assert len(calib) == len(trips)
+    assert {"q05", "q50", "q95", "duration_min"} <= set(calib.columns)
+    np.testing.assert_allclose(calib["duration_min"], trips["duration_min"])

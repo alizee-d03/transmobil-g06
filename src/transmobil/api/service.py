@@ -294,7 +294,6 @@ def build_service() -> PredictionService:
     trips = load_trips(RAW_DIR / "transmobil_trips_2025_01_09.parquet")
     train = pd.read_parquet("data/processed/train.parquet")
     model = LGBMQuantileModel(params).fit(train)
-    calib = pd.read_parquet("data/predictions/lgbm_calib.parquet")
 
     distances = {
         (str(line), str(o), str(d)): float(km)
@@ -307,7 +306,28 @@ def build_service() -> PredictionService:
         (str(line), int(h)): float(v)
         for (line, h), v in trips.groupby([trips["line_id"], hour])["traffic_index"].mean().items()
     }
+    calib = api_calibration_set(model, trips, traffic)
     return PredictionService(model, calib, load_lines(), distances, traffic, _calendar_lookup())
+
+
+def api_calibration_set(
+    model: LGBMQuantileModel, trips: pd.DataFrame, traffic: dict[tuple[str, int], float]
+) -> pd.DataFrame:
+    """Quantiles d'août calculés DANS LES CONDITIONS DE L'API, pour calibrer la CQR.
+
+    L'API ne connaît pas le trafic réel du moment : elle utilise le trafic habituel de la
+    ligne à cette heure. Ses prédictions sont donc moins précises que celles du modèle
+    évalué avec le vrai trafic. La CQR doit être calibrée dans les mêmes conditions que
+    l'utilisation (échangeabilité), sinon l'intervalle est trop étroit (~80 % au rejeu).
+    """
+    august = trips[trips["departure_ts"].dt.month == 8].copy()
+    hours = august["departure_ts"].dt.hour
+    august["traffic_index"] = [
+        traffic.get((str(line), int(h)), np.nan) for line, h in zip(august["line_id"], hours, strict=True)
+    ]
+    calib = fix_crossing(model.predict(build_features(august)))
+    calib["duration_min"] = august["duration_min"].to_numpy()
+    return calib.reset_index(drop=True)
 
 
 def main() -> None:
