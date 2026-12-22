@@ -339,8 +339,8 @@
     }
   },
   "tests": {
-    "passed": 105,
-    "total": 105
+    "passed": 224,
+    "total": 224
   },
   "experiment_100_draws": {
     "draws": {
