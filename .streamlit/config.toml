@@ -1,0 +1,15 @@
+# Thème du tableau de bord TransMobil (T25) : vert émeraude sur fond clair.
+[theme]
+base = "light"
+primaryColor = "#047857"
+backgroundColor = "#F6F8F7"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#14201B"
+font = "sans serif"
+
+[client]
+# Masque le menu « Déployer » et les options de développement.
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false

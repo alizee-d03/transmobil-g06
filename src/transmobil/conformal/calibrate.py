@@ -16,6 +16,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from transmobil.conformal.aci import DRIFT, DRIFT_LINES, choose_gamma, evaluate_gammas, simulate_drift
 from transmobil.conformal.mondrian import MIN_SIZE, MondrianCQR, segment_frame, segment_labels
 from transmobil.conformal.split_cqr import CQR, SplitConformal
 from transmobil.metrics.intervals import coverage, coverage_by_segment, mean_width, winkler_score
@@ -159,6 +160,37 @@ def main() -> None:
         "intervals",
         "mondrian",
         {"model": best, **res["mondrian"], "cqr_segment_gap": res["cqr"]["segment_gap"]},
+    )
+
+    # T17 : ACI en flux sur septembre, puis sur la dérive simulée
+    stream = pd.read_parquet(PREDICTIONS_DIR / f"{best}_valid.parquet").merge(
+        pd.read_parquet(PROCESSED_DIR / "valid.parquet", columns=["trip_id", "departure_ts", "line_id"]),
+        on="trip_id",
+    )
+    by_scenario = {
+        "septembre": evaluate_gammas(calib, stream, ALPHA),
+        "derive_simulee": evaluate_gammas(calib, simulate_drift(stream), ALPHA),
+    }
+    print("\nACI (couverture / largeur / pire couverture glissante 7 jours) :")
+    for scenario, aci_res in by_scenario.items():
+        for g, r in aci_res.items():
+            print(
+                f"  {scenario:15s} gamma={g:<6} {r['coverage']:.3f} / {r['mean_width']:6.2f} / "
+                f"{r['rolling_7d_min_coverage']:.3f}"
+            )
+    gamma = choose_gamma(by_scenario["derive_simulee"])
+    print(f"gamma retenu : {gamma}")
+    update_metrics(
+        "intervals",
+        "aci",
+        {
+            "model": best,
+            **by_scenario["derive_simulee"][gamma],
+            "gamma": gamma,
+            "scenario": f"dérive simulée : {', '.join(DRIFT_LINES)} x{DRIFT['factor']} "
+            f"et plus variables dès le {DRIFT['start_day']} septembre",
+            "by_gamma": {s: {str(g): r for g, r in res.items()} for s, res in by_scenario.items()},
+        },
     )
 
 

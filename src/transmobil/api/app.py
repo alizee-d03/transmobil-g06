@@ -2,7 +2,7 @@
 
 Cinq routes, conformes au contrat d'Alizée (api/schemas.py, T04) :
 - POST /predict  : fourchette conforme pour un trajet, enregistrée en base ;
-- POST /chat     : un tour de dialogue avec l'agent (branché par la partie B) ;
+- POST /chat     : un tour de dialogue avec l'agent (agent/chat.py, une session par session_id) ;
 - POST /feedback : durée réelle d'un trajet prédit -> couvert ou non, mise à jour d'alpha ;
 - GET  /health   : état du service ;
 - GET  /coverage : couverture glissante (fenêtre en jours, par mode), alerte sous 85 %.
@@ -23,6 +23,7 @@ from datetime import datetime
 
 from fastapi import FastAPI, HTTPException, Query
 
+from transmobil.agent.chat import lazy_chat_handler
 from transmobil.agent.schemas import (
     RISK_TO_QUANTILE,
     SERVICE_HOURS,
@@ -249,4 +250,4 @@ def create_app(
     return app
 
 
-app = create_app()
+app = create_app(chat_handler=lazy_chat_handler())

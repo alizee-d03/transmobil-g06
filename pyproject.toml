@@ -23,10 +23,11 @@ dependencies = [
     "pyyaml",
     "python-dotenv",
     "quantile-forest",
+    "streamlit",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-cov", "httpx", "ruff", "mypy", "pandera", "mapie", "types-PyYAML"]
+dev = ["pytest", "pytest-cov", "httpx", "ruff", "mypy", "pandera", "mapie", "matplotlib", "types-PyYAML"]
 dashboard = ["streamlit"]
 
 [tool.setuptools.packages.find]
