@@ -12,7 +12,8 @@
   - Assistant trajets (B) : dialogue avec l'agent, exemples de questions, détail des outils appelés sous chaque réponse.
   - Style commun : thème émeraude, fond clair (`.streamlit/config.toml`, `dashboard/ui.py`).
 - T26 (A + B) : chaque PR relue et fusionnée par l'autre membre. Côté A, relecture et fusion de T18 (PR #65) après résolution d'un conflit dans le `Makefile` (cibles `experiment` et `dashboard` gardées toutes les deux).
-- T23 (B, PR #70) : 40 scénarios annotés dont 10 pièges. gpt-oss-120b (Groq, API) : bon outil 100 %, arguments 100 %, pièges 10/10. qwen2.5:3b (Ollama, local) : bon outil 98 %, arguments 55 %, pièges 4/10.
+- T23 (B, PR #70) : 40 scénarios annotés dont 10 pièges. gpt-oss-120b (Groq, API) : bon outil 100 %, arguments 100 %, succès 100 %, pièges 10/10. qwen2.5:3b (Ollama, local) : bon outil 98 %, arguments 55 %, succès 42 %, pièges 4/10. Deux chiffres hallucinés pour chaque modèle (dont un « 95 % » au lieu de 90 % chez gpt-oss-120b).
+- Correctif de l'onglet Couverture (B, PR #69) : message clair quand un segment n'a aucun trajet sur 7 jours (pas de forte pluie du 24 au 30 septembre), au lieu de « Lancez le script de rejeu ».
 - T27 (A + B, PR #72) : rapport technique de 26 pages (`docs/rapport.pdf`).
 - T28 (A + B) : script de la vidéo de 5 minutes et questions croisées pour l'oral (`docs/soutenance/script_video.md`).
 
@@ -27,6 +28,9 @@
 - Streamlit garde en mémoire les modules déjà importés : après une modification de `client.py`, il faut redémarrer Streamlit.
 - L'agent avec le modèle local `qwen2.5:3b` (Ollama) met environ une minute par réponse sur un ordinateur sans GPU.
 - Quota gratuit de Groq : évaluation de l'agent très lente ; une évaluation arrêtée faute de mémoire au scénario 31.
+- Clé Mistral refusée (compte sans formule active, HTTP 402) : passage à Groq, clé gratuite sans carte bancaire, avec le modèle `openai/gpt-oss-120b`.
+- Assistant en erreur 503 (« fournisseur LLM inconnu : groq ») : la branche du tableau de bord n'avait pas encore le code de T23 ; T23 fusionnée dans la branche T25.
+- Le garde-fou des chiffres inventés ne comparait la réponse qu'à la question : une bonne réponse (« Parcelles U17 ou Parcelles U26 ? », « aucune ligne entre S024 et S055 ») était refusée jusqu'à la réponse de secours. Il accepte maintenant les nombres venus des outils : 5 scénarios (arrêt ambigu, trajet sans ligne) passent d'échec à réussite.
 
 ## Décisions
 - Le tableau de bord affiche seulement le niveau 90 %, la promesse de TransMobil ; le niveau reste un paramètre de l'API, utilisé par l'agent.
@@ -34,5 +38,6 @@
 - Rejeu sur septembre : c'est le dernier mois dont on connaît les vraies durées (`test_cache.csv` ne les contient pas). Le dernier jour rejoué sert de « jour courant » pour la fenêtre glissante.
 - Messages d'erreur et alertes écrits pour l'usager, sans codes techniques.
 - Démonstration avec le modèle API (Groq), rapide ; le modèle local sert à la comparaison.
+- Groq comme fournisseur API : gratuit et sans abonnement ; le client attend la recharge du quota (en-tête Retry-After) au lieu d'échouer.
 - À trancher : la date du « jour courant » (l'onglet Trajet propose des dates de 2025, l'agent refuse les dates passées).
 - Rendu repoussé au mercredi 23 décembre.

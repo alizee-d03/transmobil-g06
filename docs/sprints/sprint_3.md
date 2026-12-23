@@ -8,7 +8,7 @@
 - T22 (A) : `predictions.csv` sur `test_cache.csv` (76 129 trajets d'octobre à décembre), au format imposé, avec LightGBM + CQR calibrée sur août. Répétition sur septembre : correction Q = 0,057 min, couverture 89,6 %, largeur moyenne 27,7 min. Sur le test : largeur moyenne 26,2 min.
 - T16 (B) : CQR Mondrian par segment mode × pointe × météo (18 segments, regroupement hiérarchique sous 200 points). Écart de couverture entre segments : 4,7 points avec la CQR globale, 2,7 points avec Mondrian (critère < 3), largeur quasi identique (27,8 contre 27,7 min).
 - T17 (B) : ACI, γ = 0,001 retenu sur une dérive simulée à partir du 15 septembre (lignes L04, L07, L11 20 % plus rapides). Pire couverture glissante sur 7 jours : 0,821 pour la CQR fixe, 0,888 avec l'ACI.
-- T18 (B) : 100 tirages de 1 000 trajets de calibration : couverture moyenne 0,899 (écart-type 0,0091), contre 0,900 (0,0095) pour la loi théorique Beta(901, 100) ; comparaison avec MAPIE.
+- T18 (B) : 100 tirages de 1 000 trajets de calibration : couverture moyenne 0,899 (écart-type 0,0091), contre 0,900 (0,0095) pour la loi théorique Beta(901, 100), test de Kolmogorov-Smirnov p = 0,34 ; même couverture que MAPIE (écart de 0,0 point, avec `symmetric_correction=True`).
 - T15, T19 (B) : boucle de l'agent et 7 outils, livrés en fin de sprint.
 
 ## Pas fait
